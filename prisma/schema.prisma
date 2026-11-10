@@ -1,0 +1,328 @@
+// DPl-NaPraM – mandantenfähiges Datenmodell.
+// Jede Tabelle ausser der Mandanten-Wurzel `organizations` trägt eine organization_id.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users          User[]
+  sessions       Session[]
+  employees      Employee[]
+  locations      Location[]
+  shiftTypes     ShiftType[]
+  operateurs     Operateur[]
+  planCells      PlanCell[]
+  assignments    Assignment[]
+  absences       Absence[]
+  availabilities Availability[]
+  publishedWeeks PublishedWeek[]
+  templates      WeekTemplate[]
+  templateCells  WeekTemplateCell[]
+  requests       Request[]
+  notifications  Notification[]
+
+  @@map("organizations")
+}
+
+model User {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  email          String   @unique
+  passwordHash   String   @map("password_hash")
+  /// ADMIN | PLANER | MITARBEITER
+  role           String
+  employeeId     String?  @unique @map("employee_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee      Employee?      @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  sessions      Session[]
+  notifications Notification[]
+
+  @@index([organizationId])
+  @@map("users")
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  userId         String   @map("user_id")
+  tokenHash      String   @unique @map("token_hash")
+  expiresAt      DateTime @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("sessions")
+}
+
+model Employee {
+  id                    String  @id @default(cuid())
+  organizationId        String  @map("organization_id")
+  /// 5-Buchstaben-Kürzel, z. B. JaGei
+  kuerzel               String
+  name                  String
+  /// A | F | H | S | V
+  qualification         String
+  /// Vertrags-Sollstunden pro Woche
+  weeklyTargetHours     Float   @map("weekly_target_hours")
+  /// Urlaubsanspruch in Tagen pro Jahr
+  vacationDaysPerYear   Int     @map("vacation_days_per_year")
+  /// Übertrag des Stundensaldos (Minuten) zum Kontostart
+  openingBalanceMinutes Int     @default(0) @map("opening_balance_minutes")
+  /// Kontostart (YYYY-MM-DD): ab hier laufen Soll/Ist auf
+  accountStart          String  @map("account_start")
+  active                Boolean @default(true)
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?
+  assignments    Assignment[]
+  absences       Absence[]
+  availabilities Availability[]
+  requests       Request[]      @relation("requester")
+  swapRequests   Request[]      @relation("swapTarget")
+
+  @@unique([organizationId, kuerzel])
+  @@index([organizationId])
+  @@map("employees")
+}
+
+model Location {
+  id             String  @id @default(cuid())
+  organizationId String  @map("organization_id")
+  code           String
+  name           String
+  /// OP | PRS | VWT
+  kind           String
+  /// Sammelspalte (z. B. "Buchberger / Desmyttére / Engelschalk")
+  groupName      String? @map("group_name")
+  sortOrder      Int     @map("sort_order")
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  shiftTypes    ShiftType[]
+  planCells     PlanCell[]
+  assignments   Assignment[]
+  templateCells WeekTemplateCell[]
+  requests      Request[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("locations")
+}
+
+/// Dienst-Typ = Standort x Qualifikation mit Standard-Zeiten (Minuten ab Mitternacht)
+model ShiftType {
+  id             String @id @default(cuid())
+  organizationId String @map("organization_id")
+  locationId     String @map("location_id")
+  qualification  String
+  startMinutes   Int    @map("start_minutes")
+  endMinutes     Int    @map("end_minutes")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, locationId, qualification])
+  @@index([organizationId])
+  @@map("shift_types")
+}
+
+model Operateur {
+  id             String @id @default(cuid())
+  organizationId String @map("organization_id")
+  name           String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("operateurs")
+}
+
+/// Rohtext einer Matrix-Zelle. row: META (Operateur + OP-Zeit) | ARZT | PFLEGE | ABW (Abwesenheitsspalte, locationKey = "ABW")
+model PlanCell {
+  id             String  @id @default(cuid())
+  organizationId String  @map("organization_id")
+  date           String
+  /// Location-ID oder "ABW"
+  locationKey    String  @map("location_key")
+  locationId     String? @map("location_id")
+  row            String
+  text           String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location?    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  assignments  Assignment[]
+  absences     Absence[]
+
+  @@unique([organizationId, date, locationKey, row])
+  @@index([organizationId, date])
+  @@map("plan_cells")
+}
+
+/// Aus einer Zelle abgeleitete Schicht
+model Assignment {
+  id             String  @id @default(cuid())
+  organizationId String  @map("organization_id")
+  cellId         String  @map("cell_id")
+  date           String
+  locationId     String  @map("location_id")
+  row            String
+  position       Int
+  employeeId     String  @map("employee_id")
+  startMinutes   Int     @map("start_minutes")
+  endMinutes     Int     @map("end_minutes")
+  /// kommagetrennt: EINARB,HOSP,HO,ABGEMELDET
+  tags           String  @default("")
+  cancelledOn    String? @map("cancelled_on")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  cell         PlanCell     @relation(fields: [cellId], references: [id], onDelete: Cascade)
+  location     Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, date])
+  @@index([organizationId, employeeId, date])
+  @@map("assignments")
+}
+
+model Absence {
+  id              String  @id @default(cuid())
+  organizationId  String  @map("organization_id")
+  employeeId      String  @map("employee_id")
+  date            String
+  /// U | K | FZA
+  type            String
+  /// gutgeschriebene Minuten (U/K: Tages-Soll, FZA: 0)
+  creditedMinutes Int     @map("credited_minutes")
+  cellId          String? @map("cell_id")
+  requestId       String? @map("request_id")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  cell         PlanCell?    @relation(fields: [cellId], references: [id], onDelete: Cascade)
+  request      Request?     @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, date])
+  @@index([organizationId, employeeId, date])
+  @@map("absences")
+}
+
+/// Allgemeine Verfügbarkeit je Wochentag (1 = Montag … 7 = Sonntag)
+model Availability {
+  id             String  @id @default(cuid())
+  organizationId String  @map("organization_id")
+  employeeId     String  @map("employee_id")
+  weekday        Int
+  available      Boolean
+  note           String  @default("")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, employeeId, weekday])
+  @@index([organizationId])
+  @@map("availabilities")
+}
+
+model PublishedWeek {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  /// Montag der Woche (YYYY-MM-DD)
+  weekStart      String   @map("week_start")
+  publishedAt    DateTime @default(now()) @map("published_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, weekStart])
+  @@map("published_weeks")
+}
+
+model WeekTemplate {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  name           String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  cells        WeekTemplateCell[]
+
+  @@unique([organizationId, name])
+  @@map("week_templates")
+}
+
+model WeekTemplateCell {
+  id             String  @id @default(cuid())
+  organizationId String  @map("organization_id")
+  templateId     String  @map("template_id")
+  /// 0 = Montag … 6 = Sonntag
+  dayOffset      Int     @map("day_offset")
+  locationKey    String  @map("location_key")
+  locationId     String? @map("location_id")
+  row            String
+  text           String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template     WeekTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  location     Location?    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, templateId])
+  @@map("week_template_cells")
+}
+
+/// Anträge: URLAUB | FZA | WUNSCH | TAUSCH
+/// Status: WARTET_KOLLEGE (nur TAUSCH) | OFFEN | GENEHMIGT | ABGELEHNT
+model Request {
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  employeeId     String    @map("employee_id")
+  type           String
+  status         String
+  dateFrom       String    @map("date_from")
+  dateTo         String    @map("date_to")
+  locationId     String?   @map("location_id")
+  swapWithId     String?   @map("swap_with_id")
+  note           String    @default("")
+  decisionNote   String    @default("") @map("decision_note")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  decidedAt      DateTime? @map("decided_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation("requester", fields: [employeeId], references: [id], onDelete: Cascade)
+  swapWith     Employee?    @relation("swapTarget", fields: [swapWithId], references: [id], onDelete: SetNull)
+  location     Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  absences     Absence[]
+
+  @@index([organizationId, status])
+  @@map("requests")
+}
+
+model Notification {
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  userId         String    @map("user_id")
+  /// PLAN_VEROEFFENTLICHT | SCHICHT_GEAENDERT | ANTRAG_BEARBEITET | TAUSCH_ANFRAGE
+  type           String
+  title          String
+  body           String
+  readAt         DateTime? @map("read_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, userId, readAt])
+  @@map("notifications")
+}
