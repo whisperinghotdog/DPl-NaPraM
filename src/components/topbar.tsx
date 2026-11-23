@@ -1,11 +1,32 @@
 import { Suspense } from "react";
-import { getDemoUser } from "@/lib/demo-role";
+import Link from "next/link";
+import { db } from "@/lib/db";
+import { demoSwitchEnabled } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/demo-role";
+import { ROLE_LABELS } from "@/lib/permissions";
 import { RoleSwitcher } from "./role-switcher";
 
-async function ActiveRole() {
-  const user = await getDemoUser();
-  if (!user) return <span className="text-sm text-red-600">Keine Demo-Daten – bitte npm run db:setup ausführen</span>;
-  return <RoleSwitcher role={user.role} userName={user.name} permissions={user.permissions} />;
+async function ActiveUser() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return (
+      <Link href="/login" className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">
+        Anmelden
+      </Link>
+    );
+  }
+  const demo = demoSwitchEnabled();
+  const people = demo
+    ? await db.user.findMany({ where: { isActive: true }, orderBy: [{ role: "asc" }, { name: "asc" }], select: { id: true, name: true, role: true } })
+    : [];
+  return (
+    <RoleSwitcher
+      current={{ id: user.id, name: user.name, roleLabel: user.roleLabel }}
+      permissions={user.permissions}
+      people={people.map((p) => ({ id: p.id, name: p.name, roleLabel: ROLE_LABELS[p.role] }))}
+      demo={demo}
+    />
+  );
 }
 
 export function Topbar() {
@@ -16,7 +37,7 @@ export function Topbar() {
         <div className="hidden text-sm text-slate-500 md:block">Ambulante OP- & Anästhesiepraxis</div>
       </div>
       <Suspense fallback={<div className="h-8 w-64 animate-pulse rounded-md bg-slate-100" />}>
-        <ActiveRole />
+        <ActiveUser />
       </Suspense>
     </header>
   );

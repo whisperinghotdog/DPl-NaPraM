@@ -122,6 +122,7 @@ export async function loadPlan(p: PlanParams) {
           requiredQualification: { select: { name: true } },
           shiftStart: true,
           shiftEnd: true,
+          _count: { select: { notes: true } },
           assignments: {
             where: { planVersionId: { in: versionIds } },
             select: { id: true, planVersionId: true, userId: true, user: { select: { name: true } } },
@@ -179,6 +180,7 @@ export async function loadPlan(p: PlanParams) {
                 }
               : null,
           change,
+          noteCount: slot._count.notes,
         };
       });
     return {

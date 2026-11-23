@@ -1,42 +1,41 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { db } from "./db";
+import { sessionUserId } from "./auth";
 import { parsePermissions, ROLE_LABELS, type Permission, type RoleKey } from "./permissions";
-
-export const DEMO_ROLE_COOKIE = "napram-demo-role";
-export const DEFAULT_DEMO_ROLE: RoleKey = "PFLEGELEITUNG";
-
-export function isRoleKey(value: unknown): value is RoleKey {
-  return typeof value === "string" && value in ROLE_LABELS;
-}
 
 export type DemoUser = {
   id: string;
   name: string;
+  email: string;
   role: RoleKey;
   roleLabel: string;
+  professionGroup: "PFLEGE" | "ARZT" | "VERWALTUNG";
+  primaryLocationId: string | null;
   permissions: Permission[];
 };
 
 /**
- * Demo-Identität: Rolle aus Cookie → erste aktive Person mit dieser Rolle.
- * Ersetzt KEINE Anmeldung (siehe Systemgrenzen).
+ * Aktuell angemeldete Person aus dem Session-Cookie (seit Sprint 4 echte Anmeldung).
+ * Der Name `getDemoUser` bleibt für bestehende Aufrufer erhalten.
  */
-export async function getDemoUser(): Promise<DemoUser | null> {
-  const store = await cookies();
-  const raw = store.get(DEMO_ROLE_COOKIE)?.value;
-  const role: RoleKey = isRoleKey(raw) ? raw : DEFAULT_DEMO_ROLE;
+export async function getCurrentUser(): Promise<DemoUser | null> {
+  const uid = await sessionUserId();
+  if (!uid) return null;
   const user = await db.user.findFirst({
-    where: { role, isActive: true },
-    orderBy: { name: "asc" },
-    select: { id: true, name: true, role: true, permissions: true },
+    where: { id: uid, isActive: true },
+    select: { id: true, name: true, email: true, role: true, professionGroup: true, primaryLocationId: true, permissions: true },
   });
   if (!user) return null;
   return {
     id: user.id,
     name: user.name,
-    role,
-    roleLabel: ROLE_LABELS[role],
+    email: user.email,
+    role: user.role,
+    roleLabel: ROLE_LABELS[user.role],
+    professionGroup: user.professionGroup,
+    primaryLocationId: user.primaryLocationId,
     permissions: parsePermissions(user.permissions),
   };
 }
+
+export const getDemoUser = getCurrentUser;

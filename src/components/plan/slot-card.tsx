@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
-import { AlertTriangle, Check, CircleSlash, GripVertical, Lightbulb } from "lucide-react";
+import { AlertTriangle, Check, CircleSlash, GripVertical, Lightbulb, MessageSquare } from "lucide-react";
 import { PROFESSION_LABELS } from "@/lib/permissions";
 import type { PlanSlot, ProfessionGroupKey } from "@/lib/plan/types";
 
@@ -175,6 +175,11 @@ export function SlotCard({ slot, publishedLabel, dimAssigned, onOpen, onSuggest,
           )}
         </div>
         <ChangeNote slot={slot} publishedLabel={publishedLabel} />
+        {slot.noteCount ? (
+          <div className="mt-0.5 inline-flex items-center gap-1 rounded bg-sky-50 px-1 text-[11px] font-medium text-sky-800" title="Hinweise / Rückfragen">
+            <MessageSquare className="size-3" /> {slot.noteCount}
+          </div>
+        ) : null}
       </button>
     </div>
   );

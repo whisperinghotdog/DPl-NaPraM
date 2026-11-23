@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MessageSquarePlus } from "lucide-react";
 import { formatIsoDay, planHref } from "@/lib/plan/params";
 import { PROFESSION_LABELS } from "@/lib/permissions";
 import type { PlanRoomDay, PlanSlot, ProfessionGroupKey } from "@/lib/plan/types";
@@ -13,7 +14,7 @@ const GROUP_ORDER: ProfessionGroupKey[] = ["PFLEGE", "ARZT", "VERWALTUNG"];
 type Entry = { rd: PlanRoomDay; slot: PlanSlot };
 
 /** Personen-Matrix mit fixierter Lückenzeile oben; Zeilen = Mitarbeitende nach Berufsgruppe */
-export function WeekPeopleView({ data, params, todayIso, publishedLabel, onOpenSlot }: ViewProps) {
+export function WeekPeopleView({ data, params, todayIso, publishedLabel, onOpenSlot, onPersonNote }: ViewProps) {
   const days = weekDays(data, params.date);
   const entries: Entry[] = data.roomDays.flatMap((rd) => rd.slots.map((slot) => ({ rd, slot })));
   const gapsByDay = new Map(days.map((d) => [d, entries.filter((e) => e.rd.date === d && !e.slot.assignee)]));
@@ -95,7 +96,19 @@ export function WeekPeopleView({ data, params, todayIso, publishedLabel, onOpenS
                 {persons.map((p) => (
                   <tr key={p.id} className="align-top">
                     <th scope="row" className="border-b border-slate-100 px-3 py-2 text-left">
-                      <div className="font-medium text-slate-800">{p.name}</div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-medium text-slate-800">{p.name}</span>
+                        {data.editor.canEdit ? (
+                          <button
+                            onClick={() => onPersonNote({ id: p.id, name: p.name })}
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                            title="Hinweis zum Wochenplan senden"
+                            aria-label={`Hinweis an ${p.name}`}
+                          >
+                            <MessageSquarePlus className="size-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
                       <div className="text-xs font-normal text-slate-500">{p.role}</div>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {p.qualifications.map((q) => (

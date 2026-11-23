@@ -7,20 +7,17 @@
  *   AuditLog und Rohstempel sind append-only – deshalb "anlegen wenn fehlt" statt "löschen und neu".
  * - Kompletter Neustart: npm run db:reset
  */
-import { randomBytes, scryptSync } from "node:crypto";
 import { PrismaClient, type ProfessionGroup, type UserRole } from "@prisma/client";
+import { hashPassword, verifyPassword } from "../src/lib/password";
 import { ROLE_DEFAULT_PERMISSIONS, type Permission } from "../src/lib/permissions";
 import { addDays, berlinDateTime, currentWorkWeek, formatDay } from "../src/lib/time";
 
 const prisma = new PrismaClient();
 
-const DEMO_PASSWORD = "napram-demo";
-
-function hashPassword(plain: string): string {
-  const salt = randomBytes(16).toString("hex");
-  const hash = scryptSync(plain, salt, 64).toString("hex");
-  return `scrypt$${salt}$${hash}`;
-}
+/** Einheitliches Demo-Passwort aller Konten (Login-Seite zeigt eine Ausfüllhilfe) */
+const DEMO_PASSWORD = "demo1234";
+/** Demo-Passwort aus Sprint 1–3 – wird beim Seed auf DEMO_PASSWORD umgestellt, selbst gesetzte Passwörter bleiben */
+const LEGACY_DEMO_PASSWORD = "napram-demo";
 
 // ─────────────────────────── Stammdaten ───────────────────────────
 
@@ -245,9 +242,9 @@ const TRANSPARENCY = [
   {
     key: "LIMIT_NO_LOGIN",
     category: "KNOWN_LIMITATION",
-    title: "Keine echte Anmeldung (Sprint 1)",
+    title: "Demo-Anmeldung: Personenwechsel ohne Passwort",
     description:
-      "Der Rollenwechsler in der Kopfzeile ist ein Demo-Werkzeug. Er ersetzt keine Anmeldung und keinen Zugriffsschutz.",
+      "Es gibt eine echte Anmeldung mit E-Mail und Passwort. Für Präsentationen meldet der Wechsler in der Kopfzeile ohne Passwort als andere Person an – im Echtbetrieb mit DEMO_MODE=0 abschalten. Alle Demo-Konten nutzen dasselbe Passwort; Passwort-Änderung und Sperre nach Fehlversuchen fehlen noch.",
     ruleKey: null,
     owner: null,
     sortOrder: 70,
@@ -335,7 +332,16 @@ async function seedMasterData() {
   const users: Record<string, { id: string; name: string }> = {};
   for (const u of USERS) {
     const permissions = [...new Set([...ROLE_DEFAULT_PERMISSIONS[u.role], ...(u.extraPermissions ?? [])])];
-    const existing = await prisma.user.findUnique({ where: { email: u.email }, select: { id: true } });
+    const existing = await prisma.user.findUnique({ where: { email: u.email }, select: { id: true, passwordHash: true } });
+    if (existing && verifyPassword(LEGACY_DEMO_PASSWORD, existing.passwordHash)) {
+      await prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          passwordHash: hashPassword(DEMO_PASSWORD),
+          hrSecondPasswordHash: u.hrSecondPassword ? hashPassword(`${DEMO_PASSWORD}-hr`) : null,
+        },
+      });
+    }
     const rec = existing
       ? await prisma.user.update({
           where: { email: u.email },
@@ -642,6 +648,7 @@ async function seedWeek(m: Master, now: Date) {
       dateFrom: addDays(nextWeek, 3),
       dateTo: addDays(nextWeek, 3),
       note: "Donnerstag nicht verfügbar",
+      requestedStatus: "NICHT_VERFUEGBAR",
       reasonSensitive: "Privater Termin (Demo – nur für Berechtigte sichtbar)",
     },
   });
@@ -650,6 +657,7 @@ async function seedWeek(m: Master, now: Date) {
       type: "SWAP",
       userId: m.users.tobias.id,
       swapWithUserId: m.users.lena.id,
+      demandSlotId: slotByKey["4-OP1"].nurse,
       dateFrom: friday,
       dateTo: friday,
       note: "Tausch Freitagsdienst OP 1 mit Lena Hofmann",
@@ -663,6 +671,7 @@ async function seedWeek(m: Master, now: Date) {
       body: "Ab dieser Woche gilt die aktualisierte Checkliste für den täglichen Geräte-Check vor Saalbeginn. Bitte lesen und bestätigen. (Demo-Inhalt)",
       targetProfessionGroup: "PFLEGE",
       requiresReceipt: true,
+      priority: "HOCH",
       validFrom: monday,
       createdById: pflegeleitung,
       createdAt: berlinDateTime(addDays(monday, -3), "13:00"),
@@ -673,6 +682,18 @@ async function seedWeek(m: Master, now: Date) {
       { directiveId: directive.id, userId: m.users.lena.id, readAt: berlinDateTime(addDays(monday, -3), "15:12") },
       { directiveId: directive.id, userId: m.users.tobias.id, readAt: berlinDateTime(monday, "06:31") },
     ],
+  });
+
+  // 5b) Hinweis der Disposition zu einem veröffentlichten Dienst (für "Mein Bereich")
+  await prisma.planNote.create({
+    data: {
+      kind: "DISPO_HINWEIS",
+      body: "Bitte 10 Minuten früher da sein – Geräte-Check OP 3 nach Wartung. (Demo)",
+      authorId: disponent,
+      targetUserId: m.users.aylin.id,
+      demandSlotId: slotByKey["0-OP3"].nurse,
+      createdAt: berlinDateTime(addDays(monday, -3), "14:30"),
+    },
   });
 
   // 6) Rohstempel (nur Zeitpunkte bis "jetzt"), append-only

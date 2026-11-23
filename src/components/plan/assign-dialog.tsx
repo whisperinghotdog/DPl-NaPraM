@@ -7,6 +7,7 @@ import { PROFESSION_LABELS } from "@/lib/permissions";
 import type { Candidate, CandidatesResponse, SuggestionsResponse } from "@/lib/plan/types";
 import { Modal } from "./modal";
 import { GapBadge, GROUP_STYLE } from "./slot-card";
+import { NotesThread } from "./notes-thread";
 import type { SlotContext } from "./shared";
 
 type Props = {
@@ -17,6 +18,8 @@ type Props = {
   onDone: (message: string) => void;
   /** Dialog direkt mit Besetzungsvorschlägen öffnen */
   initialSuggest?: boolean;
+  /** Nach neuem Hinweis (Plan neu laden, Dialog bleibt offen) */
+  onNoteSent?: () => void;
 };
 
 type Source = "DIALOG" | "SUGGESTION";
@@ -35,7 +38,7 @@ async function readError(res: Response) {
   }
 }
 
-export function AssignDialog({ ctx, canEdit, publishedLabel, onClose, onDone, initialSuggest = false }: Props) {
+export function AssignDialog({ ctx, canEdit, publishedLabel, onClose, onDone, initialSuggest = false, onNoteSent }: Props) {
   const { slot } = ctx;
   const [data, setData] = useState<CandidatesResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -164,6 +167,7 @@ export function AssignDialog({ ctx, canEdit, publishedLabel, onClose, onDone, in
             </div>
           ) : null}
         </div>
+        {canEdit ? <NotesThread slotId={slot.id} targetUserId={a.userId} targetName={a.name} onSent={onNoteSent ?? (() => undefined)} /> : null}
         {!canEdit ? <ReadOnlyNote /> : null}
         {error ? <ErrorBox text={error} /> : null}
       </Modal>

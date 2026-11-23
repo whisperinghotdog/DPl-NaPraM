@@ -86,6 +86,18 @@ enum ClockEventSource {
   SEED
 }
 
+enum DirectivePriority {
+  NORMAL
+  HOCH
+  DRINGEND
+}
+
+enum PlanNoteKind {
+  DISPO_HINWEIS
+  RUECKFRAGE
+  ANTRAG_ENTSCHEIDUNG
+}
+
 enum TransparencyCategory {
   OPEN_DECISION
   NOT_INCLUDED
@@ -163,6 +175,8 @@ model User {
   correctionsFor       TimeCorrectionRequest[] @relation("CorrectionForUser")
   correctionsRequested TimeCorrectionRequest[] @relation("CorrectionRequestedBy")
   correctionsReviewed  TimeCorrectionRequest[] @relation("CorrectionReviewedBy")
+  notesWritten         PlanNote[]      @relation("PlanNoteAuthor")
+  notesReceived        PlanNote[]      @relation("PlanNoteTarget")
 
   @@index([role])
   @@index([professionGroup])
@@ -243,6 +257,7 @@ model DemandSlot {
   /// Status bezogen auf den aktuellen Entwurf – wird per Trigger aus den Entwurfs-Assignments abgeleitet
   status                  DemandSlotStatus @default(OPEN)
   assignments             Assignment[]
+  notes                   PlanNote[]
   createdAt               DateTime         @default(now())
   updatedAt               DateTime         @updatedAt
 
@@ -384,11 +399,16 @@ model StaffRequest {
   /// Sensibler Grund – getrennt vom planungsrelevanten Status
   reasonSensitive   String?
   planVisibleStatus PlanVisibleStatus?
+  /// Gewünschte Planwirkung (z. B. NICHT_VERFUEGBAR) – wird erst bei Genehmigung in planVisibleStatus übernommen
+  requestedStatus   PlanVisibleStatus?
+  /// Bei SWAP: betroffener eigener Dienst (Bedarf). Bewusst ohne FK, damit die Tabelle (Trigger!) nicht neu aufgebaut werden muss
+  demandSlotId      String?
   swapWithUserId    String?
   swapWithUser      User?              @relation("StaffRequestSwapPartner", fields: [swapWithUserId], references: [id], onDelete: SetNull)
   decidedById       String?
   decidedBy         User?              @relation("StaffRequestDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
   decidedAt         DateTime?
+  notes             PlanNote[]
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -405,6 +425,7 @@ model Directive {
   targetLocationId      String?
   targetLocation        Location?          @relation(fields: [targetLocationId], references: [id], onDelete: SetNull)
   requiresReceipt       Boolean            @default(true)
+  priority              DirectivePriority  @default(NORMAL)
   validFrom             DateTime
   createdById           String
   createdBy             User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
@@ -421,6 +442,30 @@ model DirectiveReceipt {
   readAt      DateTime  @default(now())
 
   @@unique([directiveId, userId])
+}
+
+/// Hinweise der Disposition und Rückfragen von Mitarbeitenden – zu einem Dienst, zum Wochenplan einer Person
+/// oder als Begründung einer Antragsentscheidung. Wird nur angelegt, nie geändert.
+model PlanNote {
+  id             String        @id @default(cuid())
+  kind           PlanNoteKind
+  body           String
+  authorId       String
+  author         User          @relation("PlanNoteAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  /// Empfänger/Betroffene Person (null = alle)
+  targetUserId   String?
+  targetUser     User?         @relation("PlanNoteTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+  demandSlotId   String?
+  demandSlot     DemandSlot?   @relation(fields: [demandSlotId], references: [id], onDelete: Cascade)
+  /// Bezug auf den Wochenplan (Montag), wenn kein einzelner Dienst gemeint ist
+  weekStart      DateTime?
+  staffRequestId String?
+  staffRequest   StaffRequest? @relation(fields: [staffRequestId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+
+  @@index([demandSlotId])
+  @@index([targetUserId, weekStart])
+  @@index([staffRequestId])
 }
 
 // ─────────────────────── Zeiterfassung ───────────────────────

@@ -17,6 +17,8 @@ export type ViewProps = {
   /** Saal-Konfiguration eines Tages als Vorlage speichern */
   onSaveTemplate: (rd: PlanRoomDay) => void;
   dnd: DndHandlers;
+  /** Hinweis der Disposition an eine Person zu ihrem Wochenplan */
+  onPersonNote: (person: { id: string; name: string }) => void;
 };
 
 export function slotContext(rd: PlanRoomDay, slot: PlanSlot): SlotContext {

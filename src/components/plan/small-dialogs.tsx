@@ -101,3 +101,54 @@ export function ConfirmWarnings({
     </Modal>
   );
 }
+
+/** Hinweis der Disposition an eine Person zu ihrem Wochenplan (erscheint in „Mein Bereich“) */
+export function PersonNoteDialog({
+  person,
+  weekStart,
+  onClose,
+  onDone,
+}: {
+  person: { id: string; name: string };
+  weekStart: string;
+  onClose: () => void;
+  onDone: (m: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const res = await fetch("/api/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "DISPO_HINWEIS", targetUserId: person.id, weekStart, body: text }),
+    });
+    setBusy(false);
+    if (!res.ok) return setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Fehler");
+    onDone(`Hinweis an ${person.name} gesendet`);
+  }
+  return (
+    <Modal title={`Hinweis an ${person.name}`} subtitle={`Zum Wochenplan ab ${formatIsoDay(weekStart, { day: "2-digit", month: "2-digit", year: "numeric" })} – ändert den Plan nicht`} onClose={onClose}>
+      <form onSubmit={send} className="space-y-3">
+        <textarea
+          required
+          minLength={2}
+          maxLength={500}
+          rows={4}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          aria-label="Hinweistext"
+          className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+        />
+        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        <div className="flex justify-end">
+          <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60">
+            {busy ? <Loader2 className="size-4 animate-spin" /> : null} Senden
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

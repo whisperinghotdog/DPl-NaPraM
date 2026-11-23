@@ -57,6 +57,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, Permission[]> = {
     "PLAN_VIEW",
     "PLAN_EDIT",
     "REQUEST_CREATE",
+    "REQUEST_DECIDE",
     "TIME_CLOCK_SELF",
     "TIME_VIEW_ALL",
     "REPORT_VIEW",

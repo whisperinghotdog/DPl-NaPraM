@@ -83,13 +83,32 @@ Hinweise:
 - Offene Lücken gelten im Prüfbericht als Information, nicht als Regelverletzung (dafür gibt es keine Regel in `RuleConfig`). Genehmigte Abwesenheiten erscheinen als Warnung „Hinweis, keine Regel“.
 - Nach `npm run db:reset` den laufenden Server neu starten (er hält sonst die gelöschte DB-Datei offen).
 
+## Konto, Mitarbeiter-Portal, Anträge & Dienstanweisungen (Sprint 4)
+
+- **Anmeldung** unter `/login` (E-Mail + Passwort gegen `User.passwordHash`, scrypt). Session als signiertes HttpOnly-Cookie (12 h), ohne Zusatzpakete. Aufklappbare Ausfüllhilfe mit allen Demo-Konten.
+- **Demo-Wechsler** in der Kopfzeile meldet tatsächlich als gewählte Person an (ohne Passwort, protokolliert als `DEMO_USER_SWITCH`). **Abmelden**-Button daneben.
+- **`/mein-bereich`** (mobile-first, Schalter „Smartphone-Vorschau (390px)“):
+  - *Mein Plan*: nur Dienste aus der jeweils **zuletzt veröffentlichten** Version (nie Entwurf) mit Standort, Saal, Dienstzeit, OP-Laufzeit und „Stand: v1.x“. Hinweise der Disposition und eigene Rückfragen je Dienst.
+  - *Anträge & Tausch*: Dienstwunsch, Urlaub/Abwesenheit (vertraulicher Grund getrennt gespeichert), Verfügbarkeit, Diensttausch (eigener veröffentlichter Dienst + optionaler Partner gleicher Berufsgruppe). **Ein Antrag ändert den Plan nicht** – die Route schreibt nur Antrag + Protokoll, der Trigger verhindert Planwirkung vor Genehmigung.
+  - *Dienstanweisungen*: an Person/Berufsgruppe/Standort gerichtet, `UNGELESEN` hervorgehoben, „Gelesen & verstanden bestätigen“ mit Zeitstempel.
+- **`/disposition`** „Anträge & Anweisungen“ (Navigation mit Zähler):
+  - Offene Anträge ohne vertrauliche Gründe; zeigt betroffene Dienste. Genehmigen/Ablehnen mit Kommentar (Vier-Augen: nicht den eigenen Antrag). Genehmigung macht wirksam: Urlaub/Verfügbarkeit → Planstatus (Konflikte erscheinen als Warnung in der Plan-Prüfung); Tausch → wird **im Entwurf** ausgeführt (Partner übernimmt oder Dienst wird zur Lücke), für Mitarbeitende erst nach Veröffentlichung sichtbar.
+  - Dienstanweisungen erstellen (Titel, Text, Priorität, Zielgruppe Alle/Berufsgruppe/Standort) mit Lesestatus „x von y gelesen“ und Liste, wer wann quittiert hat.
+- **Hinweise im Plan:** Im Besetzungsdialog des Dienstplans Verlauf aus Rückfragen und Hinweisen; Sprechblasen-Zähler am Slot; in „Woche (Personen)“ Hinweis an eine Person zum Wochenplan.
+
+Umgebungsvariablen (optional): `SESSION_SECRET` (≥ 32 Zeichen; sonst wird `.napram-session-secret` lokal erzeugt), `DEMO_MODE=0` schaltet Ausfüllhilfe und Personenwechsel ab, `SESSION_SECURE=1` setzt das Cookie nur über HTTPS.
+
+Schema (additiv, Trigger bleiben erhalten – geprüft mit bestehender Sprint-3-Datenbank): neue Tabelle `PlanNote`; `StaffRequest.requestedStatus` und `StaffRequest.demandSlotId`; `Directive.priority`. Bestehende Datenbank: `npm run db:push && npm run db:guards && npm run db:seed`.
+
+Rechte: Disponent hat zusätzlich `REQUEST_DECIDE` (Anträge entscheiden), aber nicht `DIRECTIVE_MANAGE`.
+
 ## Demo-Daten
 
 - 2 Standorte, 4 OP-Säle, 8 fiktive Mitarbeitende, 4 Qualifikationen
 - Laufende Woche Mo–Fr: 32 Bedarfe, 24 besetzt (75 %), 8 offene Lücken
 - `v1.0` veröffentlicht + Entwurf mit einer Änderung (eine Zuweisung entfernt → Lücke)
 - 4 Regeln (1 sperrend, 1 warnend, 2 ungeklärt), 2 offene Anträge, 1 Dienstanweisung, Rohstempel bis „jetzt“, 1 offener Korrekturantrag
-- Demo-Passwort aller Konten: `napram-demo` (HR-Zweitpasswort: `napram-demo-hr`) – Login folgt in einem späteren Sprint
+- Demo-Passwort aller Konten: `demo1234` (HR-Zweitpasswort: `demo1234-hr`). Bestehende Datenbanken mit dem alten Demo-Passwort werden beim nächsten `npm run db:seed` umgestellt; selbst gesetzte Passwörter bleiben.
 
 Der Seed erzeugt Wochendaten für die Woche, in der er ausgeführt wird. Für eine neue Woche einfach `npm run db:seed` erneut ausführen; für einen sauberen Neustart `npm run db:reset`.
 

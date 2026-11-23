@@ -37,6 +37,8 @@ export type PlanSlot = {
     qualMatch: boolean;
   } | null;
   change: SlotChange | null;
+  /** Anzahl Hinweise/Rückfragen zu diesem Dienst */
+  noteCount: number;
 };
 
 export type PlanRoomDay = {

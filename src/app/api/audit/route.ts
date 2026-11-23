@@ -14,6 +14,16 @@ const ACTION_LABELS: Record<string, string> = {
   DEMAND_SLOT_CREATED: "Bedarf angelegt",
   TEMPLATE_CREATED: "Vorlage gespeichert",
   TEMPLATE_APPLIED: "Vorlage angewendet",
+  LOGIN: "Angemeldet",
+  LOGOUT: "Abgemeldet",
+  DEMO_USER_SWITCH: "Demo-Personenwechsel",
+  REQUEST_CREATED: "Antrag gestellt",
+  REQUEST_APPROVED: "Antrag genehmigt",
+  REQUEST_REJECTED: "Antrag abgelehnt",
+  SWAP_EXECUTED: "Diensttausch im Entwurf ausgeführt",
+  DIRECTIVE_CREATED: "Dienstanweisung erstellt",
+  DIRECTIVE_ACKNOWLEDGED: "Dienstanweisung quittiert",
+  NOTE_CREATED: "Hinweis/Rückfrage",
 };
 
 const KEY_LABELS: Record<string, string> = {
@@ -46,6 +56,23 @@ const KEY_LABELS: Record<string, string> = {
   slots: "Bedarfe",
   copiedAssignments: "Übernommene Besetzungen",
   acknowledgedWarnings: "Bestätigte Warnungen",
+  type: "Art",
+  dateFrom: "Von",
+  dateTo: "Bis",
+  note: "Notiz",
+  requestedStatus: "Gewünscht",
+  swapPartner: "Tauschpartner",
+  planChanged: "Plan geändert",
+  effect: "Wirkung",
+  priority: "Priorität",
+  target: "Zielgruppe",
+  audience: "Empfänger",
+  requiresReceipt: "Lesebestätigung",
+  readAt: "Gelesen am",
+  title: "Titel",
+  kind: "Art",
+  text: "Text",
+  method: "Methode",
 };
 
 const GROUP_LABELS: Record<string, string> = { PFLEGE: "Pflege", ARZT: "Ärztlicher Dienst", VERWALTUNG: "Verwaltung" };
@@ -64,6 +91,9 @@ function readable(json: unknown): [string, string][] {
     if (k === "source") value = SOURCE_LABELS[value] ?? value;
     if (k === "group") value = GROUP_LABELS[value] ?? value;
     if (value === "OPEN") value = "Lücke";
+    if (value === "true") value = "ja";
+    if (value === "false") value = "nein";
+    if (k === "readAt") value = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "medium" }).format(new Date(value));
     if (value === "ASSIGNED") value = "besetzt";
     out.push([label, value]);
   }

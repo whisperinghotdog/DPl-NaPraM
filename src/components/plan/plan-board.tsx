@@ -29,7 +29,7 @@ import { MonthView } from "./month-view";
 import { ProgramDrawer } from "./program-drawer";
 import { PublishDialog } from "./publish-dialog";
 import type { ProgramPrefill, SlotContext, ViewProps } from "./shared";
-import { ConfirmWarnings, SaveTemplateDialog } from "./small-dialogs";
+import { ConfirmWarnings, PersonNoteDialog, SaveTemplateDialog } from "./small-dialogs";
 import type { DragPayload } from "./slot-card";
 import { StaffSidebar } from "./staff-sidebar";
 import { TemplateDrawer } from "./template-drawer";
@@ -84,6 +84,7 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
   const [panel, setPanel] = useState<"check" | "publish" | "history" | "template" | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [sidebar, setSidebar] = useState(true);
+  const [personNote, setPersonNote] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const canEdit = data.editor.canEdit;
 
@@ -151,6 +152,7 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
     onSuggest: (ctx) => setSlotCtx({ ctx, suggest: true }),
     onSaveTemplate: setSaveTpl,
     dnd: { enabled: canEdit, onDrop: (slot, p) => void dropOnSlot(slot, p) },
+    onPersonNote: setPersonNote,
   };
 
   return (
@@ -406,6 +408,7 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
             setSlotCtx(null);
             refresh(m);
           }}
+          onNoteSent={() => startTransition(() => router.refresh())}
         />
       ) : null}
 
@@ -460,6 +463,18 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
         />
       ) : null}
       {panel === "history" ? <HistoryDrawer canAudit={canAudit} onClose={() => setPanel(null)} /> : null}
+
+      {personNote ? (
+        <PersonNoteDialog
+          person={personNote}
+          weekStart={mondayIso(params.date)}
+          onClose={() => setPersonNote(null)}
+          onDone={(m) => {
+            setPersonNote(null);
+            refresh(m);
+          }}
+        />
+      ) : null}
 
       {confirm ? (
         <ConfirmWarnings

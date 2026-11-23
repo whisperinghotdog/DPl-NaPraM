@@ -14,9 +14,15 @@ export class ApiError extends Error {
   }
 }
 
+export async function requireUser(): Promise<DemoUser> {
+  const user = await getDemoUser();
+  if (!user) throw new ApiError(401, "Nicht angemeldet");
+  return user;
+}
+
 export async function requirePermission(p: Permission): Promise<DemoUser> {
   const user = await getDemoUser();
-  if (!user) throw new ApiError(401, "Keine aktive Demo-Person gefunden");
+  if (!user) throw new ApiError(401, "Nicht angemeldet");
   if (!hasPermission(user.permissions, p)) throw new ApiError(403, `Recht fehlt: ${p}`);
   return user;
 }
