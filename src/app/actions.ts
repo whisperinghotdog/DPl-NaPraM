@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { demoSwitchEnabled, endSession, sessionUserId, startSession } from "@/lib/auth";
+import { endSession, sessionUserId, startSession } from "@/lib/auth";
+import { demoModeActive } from "@/lib/system-mode";
 import { verifyPassword } from "@/lib/password";
 
 export type LoginState = { error: string | null; email: string };
@@ -44,7 +45,7 @@ export async function logout() {
 
 /** Demo-Wechsler: meldet tatsächlich als gewählte Person an (ohne Passwort, nur bei DEMO_MODE ≠ 0) */
 export async function switchUser(userId: string) {
-  if (!demoSwitchEnabled()) throw new Error("Personenwechsel ist deaktiviert (DEMO_MODE=0)");
+  if (!(await demoModeActive())) throw new Error("Personenwechsel ist deaktiviert (Echtbetrieb oder DEMO_MODE=0)");
   const target = await db.user.findFirst({ where: { id: userId, isActive: true }, select: { id: true, name: true } });
   if (!target) throw new Error("Person nicht gefunden");
   const before = await sessionUserId();

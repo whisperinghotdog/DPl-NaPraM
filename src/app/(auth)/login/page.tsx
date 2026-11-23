@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
-import { demoSwitchEnabled } from "@/lib/auth";
+import { demoModeActive } from "@/lib/system-mode";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { LoginForm } from "./login-form";
 
@@ -30,7 +30,7 @@ async function LoginContent({ searchParams }: { searchParams: PageProps<"/login"
   await connection();
   const sp = await searchParams;
   const next = typeof sp.next === "string" ? sp.next : "";
-  const demo = demoSwitchEnabled();
+  const demo = await demoModeActive();
   const accounts = demo
     ? await db.user.findMany({
         where: { isActive: true },

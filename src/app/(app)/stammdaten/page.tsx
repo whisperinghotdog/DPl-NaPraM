@@ -6,7 +6,8 @@ import { Forbidden, Guarded } from "@/components/access-guard";
 import { HrVault } from "@/components/staff/hr-vault";
 import { PermissionMatrix } from "@/components/staff/permission-matrix";
 import { Badge, Card, LoadingBlock, PageHeader } from "@/components/ui";
-import { demoSwitchEnabled, hrUnlockedUntil } from "@/lib/auth";
+import { hrUnlockedUntil } from "@/lib/auth";
+import { demoModeActive } from "@/lib/system-mode";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/demo-role";
 import { hasPermission, parsePermissions, PROFESSION_LABELS, ROLE_LABELS } from "@/lib/permissions";
@@ -90,9 +91,9 @@ async function RightsTab({ meId }: { meId: string }) {
 }
 
 async function HrTab({ meId }: { meId: string }) {
-  const [until, u] = await Promise.all([hrUnlockedUntil(meId), db.user.findUnique({ where: { id: meId }, select: { hrSecondPasswordHash: true } })]);
+  const [until, u, demo] = await Promise.all([hrUnlockedUntil(meId), db.user.findUnique({ where: { id: meId }, select: { hrSecondPasswordHash: true } }), demoModeActive()]);
   // Keine sensiblen Daten im Server-Rendering – nur der Sperrstatus. Inhalte lädt der Tresor nach Entsperrung über die geschützte API.
-  return <HrVault initiallyUnlocked={until !== null} demoHint={demoSwitchEnabled()} hasSecondPassword={Boolean(u?.hrSecondPasswordHash)} />;
+  return <HrVault initiallyUnlocked={until !== null} demoHint={demo} hasSecondPassword={Boolean(u?.hrSecondPasswordHash)} />;
 }
 
 const GROUP_DOT = { PFLEGE: "bg-sky-500", ARZT: "bg-indigo-500", VERWALTUNG: "bg-slate-400" } as const;

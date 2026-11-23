@@ -18,6 +18,21 @@ npm run build && npm start  # http://localhost:3000
 - Excel-Import: die Beispiel-Datei **während der Demo** herunterladen (Bedarfe werden auf Dienstag der Folgewoche datiert).
 - Vorschlag Ablauf: Übersicht → Dienstplan (Ansichten, Drag & Drop, Prüfung, Veröffentlichen) → Anträge & Anweisungen → Mein Bereich (Smartphone-Vorschau, als Lena) → Zeiterfassung (Stempeln, Korrektur, Vier-Augen) → Live & Auswertung (CSV) → Stammdaten (Rechte-Matrix, HR-Tresor) → Einrichtung (Excel-Import, Ersteinrichtung) → Systemgrenzen.
 
+## Leer-Start für den Echtbetrieb (ohne Demo-Daten)
+
+```bash
+npm run db:init-empty       # löscht prisma/dev.db, Schema + 18 Schutz-Trigger, nur Basisdaten
+npm run build && npm start
+```
+
+- Anmeldung: `admin@praxis.local` / `start1234` · HR-Tresor-Zweitpasswort `tresor1234` · alle 15 Rechte (Rolle Verwaltung).
+- Angelegt werden nur: 4 Regeln (Qualifikation = Sperre, Überschneidung = Warnung, Ruhezeit & Höchstarbeitszeit ungeklärt), die Systemgrenzen und 4 Basis-Qualifikationen (Anästhesiepflege, OP-Pflege, Facharzt Anästhesie, MFA – MFA ohne feste Berufsgruppe). 0 Standorte, Säle, weitere Personen, Pläne, Vorlagen, Anträge, Stempel.
+- **Demo-Modus ist danach aus** (Markierung im AuditLog, unabhängig von `DEMO_MODE`): kein Personenwechsel ohne Passwort, keine Demo-Konten auf der Login-Seite, Initialpasswörter neuer Personen zufällig (einmalige Anzeige).
+- Übersicht zeigt bei 0 Standorten den Hinweis „Noch keine Standorte eingerichtet – jetzt mit der Ersteinrichtung starten“ mit Button zu `/einrichtung`.
+- `prisma/seed-empty.ts` bricht ab, wenn die Datenbank schon Daten enthält – geleert wird nur über `db:init-empty` (Neuanlage der Datei).
+- Zurück zur Demo: `npm run db:reset`. Regeln und Systemgrenzen kommen für beide Wege aus `prisma/system-data.ts`.
+- **Wichtig:** Admin-Passwort und Zweitpasswort sind fest vorgegeben und lassen sich in der App nicht ändern (siehe Systemgrenzen) – nur in einem geschützten Netz betreiben.
+
 ## Start
 
 Voraussetzung: Node.js 20.9+ (getestet mit Node 22).

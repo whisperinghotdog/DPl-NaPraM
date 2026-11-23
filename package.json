@@ -12,7 +12,8 @@
     "db:guards": "tsx scripts/apply-guards.ts",
     "db:seed": "tsx prisma/seed.ts",
     "db:setup": "prisma db push && npm run db:guards && npm run db:seed",
-    "db:reset": "node -e \"require('fs').rmSync('prisma/dev.db',{force:true})\" && npm run db:setup"
+    "db:reset": "node -e \"require('fs').rmSync('prisma/dev.db',{force:true})\" && npm run db:setup",
+    "db:init-empty": "node -e \"require('fs').rmSync('prisma/dev.db',{force:true});require('fs').rmSync('prisma/dev.db-journal',{force:true})\" && prisma db push && npm run db:guards && tsx prisma/seed-empty.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

@@ -45,6 +45,22 @@ async function OverviewContent() {
         Woche {formatDay(week[0], { day: "2-digit", month: "2-digit" })} – {formatDay(week[4], { day: "2-digit", month: "2-digit", year: "numeric" })}
       </p>
 
+      {o.locations === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-brand-50 px-5 py-4" role="status" data-testid="empty-banner">
+          <div>
+            <div className="font-semibold text-brand-900">Noch keine Standorte eingerichtet – jetzt mit der Ersteinrichtung starten</div>
+            <div className="mt-0.5 text-sm text-brand-800">Standorte, Säle, Personen und Vorlagen anlegen – geführt in fünf Schritten oder per Excel-Import.</div>
+          </div>
+          {canAccess(me.permissions, "/einrichtung") ? (
+            <Link href="/einrichtung" className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
+              Zur Ersteinrichtung <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          ) : (
+            <span className="text-sm text-brand-800">Bitte eine Person mit Recht „Einrichtung & Import“ ansprechen.</span>
+          )}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5" data-testid="kpi-row">
         <Stat label="Standorte / OP-Säle" value={`${o.locations} / ${o.rooms}`} hint="aktiv" href={link("/stammdaten")} linkLabel="Stammdaten" />
         <Stat
@@ -168,7 +184,7 @@ async function OverviewContent() {
         }
       >
         {open === 0 ? (
-          <EmptyHint>Alle Bedarfe sind besetzt.</EmptyHint>
+          <EmptyHint>{o.slotsTotal === 0 ? "Für diese Woche sind noch keine Bedarfe angelegt." : "Alle Bedarfe sind besetzt."}</EmptyHint>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             {week.map((day) => {

@@ -5,7 +5,7 @@ import { Guarded } from "@/components/access-guard";
 import { ExcelImport } from "@/components/setup/excel-import";
 import { SetupWizard, type WizardData } from "@/components/setup/setup-wizard";
 import { LoadingBlock, PageHeader } from "@/components/ui";
-import { demoSwitchEnabled } from "@/lib/auth";
+import { demoModeActive } from "@/lib/system-mode";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/demo-role";
 import { hasPermission, parsePermissions, ROLE_LABELS } from "@/lib/permissions";
@@ -49,7 +49,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/einrichtung
         ))}
       </nav>
       {tab === "import" ? (
-        <ExcelImport canPlan={hasPermission(me.permissions, "PLAN_EDIT")} canStaff={hasPermission(me.permissions, "STAFF_MANAGE")} demo={demoSwitchEnabled()} />
+        <ExcelImport canPlan={hasPermission(me.permissions, "PLAN_EDIT")} canStaff={hasPermission(me.permissions, "STAFF_MANAGE")} demo={await demoModeActive()} />
       ) : (
         <WizardLoader me={me} step={typeof sp.step === "string" ? Number(sp.step) : null} />
       )}

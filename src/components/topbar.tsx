@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { demoSwitchEnabled } from "@/lib/auth";
+import { demoModeActive } from "@/lib/system-mode";
 import { getCurrentUser } from "@/lib/demo-role";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { RoleSwitcher } from "./role-switcher";
@@ -15,7 +15,7 @@ async function ActiveUser() {
       </Link>
     );
   }
-  const demo = demoSwitchEnabled();
+  const demo = await demoModeActive();
   const people = demo
     ? await db.user.findMany({ where: { isActive: true }, orderBy: [{ role: "asc" }, { name: "asc" }], select: { id: true, name: true, role: true } })
     : [];

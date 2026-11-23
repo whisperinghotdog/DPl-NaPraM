@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { Prisma, ProfessionGroup, UserRole } from "@prisma/client";
 import { ApiError, HHMM } from "./api";
-import { demoSwitchEnabled } from "./auth";
+import { demoModeActive } from "./system-mode";
 import { hashPassword } from "./password";
 import { hasPermission, PROFESSION_LABELS, ROLE_DEFAULT_PERMISSIONS, ROLE_LABELS, type RoleKey } from "./permissions";
 
@@ -57,8 +57,8 @@ export function parseGroup(v: unknown): ProfessionGroup | null {
 }
 
 /** Initialpasswort: im Demo-Modus das Demo-Passwort, sonst zufällig (wird einmalig angezeigt) */
-export function initialPassword(): string {
-  return demoSwitchEnabled() ? "demo1234" : randomBytes(9).toString("base64url");
+export async function initialPassword(tx: Tx): Promise<string> {
+  return (await demoModeActive(tx)) ? "demo1234" : randomBytes(9).toString("base64url");
 }
 
 // ─────────────────────────── Anlage ───────────────────────────
@@ -114,7 +114,7 @@ export async function createPerson(
   const wrong = quals.find((q) => q.professionGroup && q.professionGroup !== group);
   if (wrong) throw new ApiError(400, `„${wrong.name}“ passt nicht zur Berufsgruppe ${PROFESSION_LABELS[group]}`);
 
-  const password = initialPassword();
+  const password = await initialPassword(tx);
   const user = await tx.user.create({
     data: {
       name,
