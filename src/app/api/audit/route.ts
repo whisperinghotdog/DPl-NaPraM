@@ -24,6 +24,10 @@ const ACTION_LABELS: Record<string, string> = {
   DIRECTIVE_CREATED: "Dienstanweisung erstellt",
   DIRECTIVE_ACKNOWLEDGED: "Dienstanweisung quittiert",
   NOTE_CREATED: "Hinweis/Rückfrage",
+  CLOCK_EVENT: "Gestempelt",
+  CORRECTION_REQUESTED: "Zeitkorrektur beantragt",
+  CORRECTION_APPROVED: "Zeitkorrektur genehmigt",
+  CORRECTION_REJECTED: "Zeitkorrektur abgelehnt",
 };
 
 const KEY_LABELS: Record<string, string> = {
@@ -73,6 +77,14 @@ const KEY_LABELS: Record<string, string> = {
   kind: "Art",
   text: "Text",
   method: "Methode",
+  clockType: "Stempel",
+  timestamp: "Zeitpunkt",
+  previousState: "Status vorher",
+  original: "Rohstempel",
+  requestedTime: "Beantragt",
+  reason: "Begründung",
+  rawUnchanged: "Rohstempel unverändert",
+  reviewNote: "Prüfkommentar",
 };
 
 const GROUP_LABELS: Record<string, string> = { PFLEGE: "Pflege", ARZT: "Ärztlicher Dienst", VERWALTUNG: "Verwaltung" };
@@ -93,6 +105,7 @@ function readable(json: unknown): [string, string][] {
     if (value === "OPEN") value = "Lücke";
     if (value === "true") value = "ja";
     if (value === "false") value = "nein";
+    if (k === "timestamp") value = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "medium" }).format(new Date(value));
     if (k === "readAt") value = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "medium" }).format(new Date(value));
     if (value === "ASSIGNED") value = "besetzt";
     out.push([label, value]);

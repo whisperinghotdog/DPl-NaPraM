@@ -20,6 +20,9 @@ import {
 } from "lucide-react";
 import { formatIsoDay } from "@/lib/plan/params";
 import { AVAILABILITY_LABELS, PRIORITY_LABELS, REQUEST_STATUS_LABELS, REQUEST_TYPE_LABELS } from "@/lib/staff";
+import { fmtMinutes, summarize, type CalcEvent, type ClockState } from "@/lib/time-calc";
+import Link from "next/link";
+import { ChevronRight, Timer } from "lucide-react";
 
 type Note = { id: string; kind: string; body: string; author: string; createdAt: string };
 export type MyAreaData = {
@@ -69,6 +72,7 @@ export type MyAreaData = {
     readAt: string | null;
   }[];
   nextWeekHint: string;
+  clock: { state: ClockState; since: string | null; events: CalcEvent[] } | null;
 };
 
 type Tab = "plan" | "antraege" | "anweisungen";
@@ -108,6 +112,8 @@ export function MyArea({ data, initialTab }: { data: MyAreaData; initialTab: Tab
           {data.me.name} · {data.me.roleLabel}
         </p>
       </div>
+
+      {data.clock ? <ClockTile clock={data.clock} /> : null}
 
       <nav className="sticky top-0 z-20 -mx-1 grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm" role="tablist" aria-label="Bereiche">
         <TabButton active={tab === "plan"} onClick={() => setTab("plan")} icon={<CalendarClock className="size-5" />} label="Mein Plan" />
@@ -634,4 +640,39 @@ function DirectivesTab({ data, onDone }: { data: MyAreaData; onDone: (t: string,
 
 function Card({ children }: { children: React.ReactNode }) {
   return <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-sm">{children}</div>;
+}
+
+/** Schnellzugriff auf die Stempeluhr mit aktuellem Status */
+function ClockTile({ clock }: { clock: NonNullable<MyAreaData["clock"]> }) {
+  const [now, setNow] = useState<string | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(new Date().toISOString());
+    tick();
+    const i = setInterval(tick, 30000);
+    return () => clearInterval(i);
+  }, []);
+  const s = summarize(clock.events, now);
+  const text =
+    clock.state === "IN" ? `Im Dienst seit ${tm(clock.since!)}` : clock.state === "BREAK" ? `In Pause seit ${tm(clock.since!)}` : clock.state === "DONE" ? "Feierabend" : "Nicht eingestempelt";
+  const dot = { OFF: "bg-slate-400", IN: "bg-emerald-500", BREAK: "bg-amber-500", DONE: "bg-slate-600" }[clock.state];
+  return (
+    <Link
+      href="/zeiterfassung"
+      data-testid="clock-tile"
+      className="flex min-h-16 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 hover:bg-brand-50/40"
+    >
+      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
+        <Timer className="size-6" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-base font-semibold text-slate-900">Zeiterfassung</div>
+        <div className="flex items-center gap-1.5 text-sm text-slate-600">
+          <span className={`size-2 rounded-full ${dot}`} /> {text}
+          {now && (clock.state === "IN" || clock.state === "BREAK" || clock.state === "DONE") ? <span className="tabular text-slate-500">· {fmtMinutes(s.workMin)}</span> : null}
+        </div>
+      </div>
+      <span className="text-sm font-semibold text-brand-700">{clock.state === "OFF" || clock.state === "DONE" ? "Kommen" : "Stempeln"}</span>
+      <ChevronRight className="size-5 text-slate-400" />
+    </Link>
+  );
 }

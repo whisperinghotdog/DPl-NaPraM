@@ -96,7 +96,7 @@ export function Sidebar() {
           );
         })}
       </nav>
-      <div className="border-t border-slate-200 p-4 text-xs text-slate-400">Sprint 4 · lokaler MVP</div>
+      <div className="border-t border-slate-200 p-4 text-xs text-slate-400">Sprint 5 · lokaler MVP</div>
     </aside>
   );
 }

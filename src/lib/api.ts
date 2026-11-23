@@ -33,7 +33,14 @@ export function handleApiError(e: unknown) {
   }
   const msg = e instanceof Error ? e.message : String(e);
   // Abbrüche durch SQLite-Schutz-Trigger verständlich weitergeben
-  const trigger = msg.match(/(Veroeffentlichte|Zuweisungen veroeffentlichter|Dienstende|OP-Ende|append-only|unveraenderlich)[^\n"]*/);
+  // Prisma meldet Abbrüche durch SQLite-Trigger (RAISE ABORT) bei typisierten Abfragen als P2003 ohne Trigger-Text
+  if (typeof e === "object" && e !== null && (e as { code?: string }).code === "P2003") {
+    return NextResponse.json({ error: "Von einer Schutzregel der Datenbank abgelehnt (z. B. Vier-Augen-Prinzip oder unveränderliche Daten)" }, { status: 409 });
+  }
+  if (msg.includes("Vier-Augen-Prinzip")) {
+    return NextResponse.json({ error: "Vier-Augen-Prinzip (Datenbank): Prüfende Person darf nicht die beantragende Person sein" }, { status: 403 });
+  }
+  const trigger = msg.match(/(Veroeffentlichte|Zuweisungen veroeffentlichter|Dienstende|OP-Ende|append-only|unveraenderlich|Planwirkung)[^\n"]*/);
   if (trigger) return NextResponse.json({ error: trigger[0] }, { status: 409 });
   console.error(e);
   return NextResponse.json({ error: "Unerwarteter Fehler" }, { status: 500 });

@@ -8,6 +8,7 @@ import { hasPermission } from "@/lib/permissions";
 import { toIsoDay } from "@/lib/plan/params";
 import { latestPublishedByWeek } from "@/lib/plan/published";
 import { directivesForUserWhere } from "@/lib/staff";
+import { todayStatus } from "@/lib/time-tracking";
 import { addDays, berlinToday, formatTime, mondayOf } from "@/lib/time";
 
 export default function MeinBereichPage(props: PageProps<"/mein-bereich">) {
@@ -184,8 +185,14 @@ async function Content({ searchParams }: { searchParams: PageProps<"/mein-bereic
       readAt: d.receipts[0]?.readAt.toISOString() ?? null,
     })),
     nextWeekHint: toIsoDay(addDays(monday, 7)),
+    clock: null,
   };
 
+  // Schnellzugriff Zeiterfassung: Status heute (effektiv)
+  if (hasPermission(me.permissions, "TIME_CLOCK_SELF")) {
+    const t = await todayStatus(db, me.id, new Date());
+    data.clock = { state: t.effectiveSummary.state, since: t.effectiveSummary.since, events: t.effectiveEvents.map((e) => ({ type: e.type, at: e.at })) };
+  }
   const tab = typeof sp.tab === "string" ? sp.tab : "plan";
   return <MyArea data={data} initialTab={tab === "antraege" || tab === "anweisungen" ? tab : "plan"} />;
 }

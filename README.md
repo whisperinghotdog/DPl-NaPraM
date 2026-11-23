@@ -102,6 +102,18 @@ Schema (additiv, Trigger bleiben erhalten – geprüft mit bestehender Sprint-3-
 
 Rechte: Disponent hat zusätzlich `REQUEST_DECIDE` (Anträge entscheiden), aber nicht `DIRECTIVE_MANAGE`.
 
+## Zeiterfassung (Sprint 5) – `/zeiterfassung`
+
+- **1-Tap-Stempeluhr** (mobile-first, Buttons 64 px, Smartphone-Vorschau): Live-Uhr, Status (Nicht eingestempelt / Im Dienst seit / In Pause seit / Feierabend) und nur der jeweils passende Button (Kommen · Pause starten / Gehen · Pause beenden). Zeitpunkt = Serverzeit; unpassende Stempel (z. B. Doppel-Tap) lehnt die API mit 409 ab. Schnellzugriff-Kachel oben in „Mein Bereich“.
+- **Rohstempel unveränderlich:** jeder Tap = neuer `RawClockEvent` (append-only per Trigger) + AuditLog. Tages-Timeline mit Badge „Rohstempel · unveränderlich“ und Wochenübersicht.
+- **Berechnung nur aus Stempeln** (`src/lib/time-calc.ts`): Arbeitszeit = Anwesenheit minus gestempelte Pausen. Keine automatischen Pausenabzüge, keine Rundung, keine Grenzwerte; fehlt „Gehen“ an einem vergangenen Tag, wird kein Ende angenommen („unvollständig“). Unplausible Reihenfolgen werden gemeldet und übersprungen.
+- **Korrektur beantragen** je Rohstempel oder „+ Fehlenden Stempel nachmelden“: Original nur lesend, beantragte Zeit, Pflicht-Begründung → `TimeCorrectionRequest` (OFFEN). Tab „Meine Korrekturen“ mit Status, Prüfer, Kommentar.
+- **Prüfung & Freigabe** (Recht `TIME_CORRECTION_REVIEW`, Zähler im Tab): Vorher (Rohstempel, „bleibt unverändert erhalten“) / Nachher (Korrektur + Begründung) und Auswirkung auf die Tagesarbeitszeit. **Vier-Augen-Prinzip dreifach:** UI sperrt eigene Anträge, API antwortet 403, SQLite-Trigger bricht ab.
+- **Nach Genehmigung:** Rohstempel bleibt gespeichert und wird durchgestrichen mit „Rohstempel unverändert“ gezeigt, daneben grün „Korrigiert: HH:MM · genehmigt von …“; Tageswerte „laut Rohstempeln“ und „effektiv“ nebeneinander.
+- **Team heute** (Recht `TIME_VIEW_ALL`): Status und Arbeitszeit aller, die heute gestempelt haben.
+
+Hinweis: Prisma meldet Abbrüche durch SQLite-Trigger bei typisierten Abfragen als Fehler `P2003` (ohne Trigger-Text). Die API übersetzt das in eine verständliche Meldung; die Vier-Augen-Route antwortet dann mit 403.
+
 ## Demo-Daten
 
 - 2 Standorte, 4 OP-Säle, 8 fiktive Mitarbeitende, 4 Qualifikationen
