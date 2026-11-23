@@ -1,0 +1,481 @@
+// NaPraM Dienstplan – Datenmodell (Sprint 1)
+// Zeiten werden als UTC gespeichert und in Europe/Berlin angezeigt.
+// "Kalendertage" (RoomSchedule.date, TimeCorrectionRequest.day, ...) werden als 00:00 UTC des Tages gespeichert.
+//
+// Fachregeln, die Prisma nicht ausdrücken kann (append-only, Vier-Augen-Prinzip, Versionsschutz),
+// werden zusätzlich per SQLite-Trigger erzwungen: siehe prisma/db-guards.sql (npm run db:guards).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum ProfessionGroup {
+  PFLEGE
+  ARZT
+  VERWALTUNG
+}
+
+enum UserRole {
+  PFLEGELEITUNG
+  DISPONENT
+  PFLEGEKRAFT
+  ARZT
+  VERWALTUNG
+}
+
+enum DemandSlotStatus {
+  OPEN
+  ASSIGNED
+}
+
+enum RuleSeverity {
+  WARN
+  BLOCK
+}
+
+enum RuleType {
+  QUALIFICATION_REQUIRED
+  OVERLAP
+  MIN_REST_HOURS
+  MAX_WORK_HOURS
+}
+
+enum PlanVersionStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum StaffRequestType {
+  WISH
+  VACATION
+  AVAILABILITY
+  SWAP
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Was der Plan nach einer Entscheidung sehen darf – der Grund bleibt in reasonSensitive.
+enum PlanVisibleStatus {
+  ABWESEND
+  VERFUEGBAR
+  NICHT_VERFUEGBAR
+}
+
+enum ClockEventType {
+  CLOCK_IN
+  BREAK_START
+  BREAK_END
+  CLOCK_OUT
+}
+
+enum ClockEventSource {
+  TERMINAL
+  WEB
+  MOBILE
+  SEED
+}
+
+enum TransparencyCategory {
+  OPEN_DECISION
+  NOT_INCLUDED
+  KNOWN_LIMITATION
+}
+
+enum TransparencyStatus {
+  OPEN
+  DECIDED
+}
+
+// ─────────────────────── Standorte & Säle ───────────────────────
+
+model Location {
+  id        String          @id @default(cuid())
+  code      String          @unique
+  name      String
+  address   String?
+  isActive  Boolean         @default(true)
+  rooms     OperatingRoom[]
+  users     User[]          @relation("UserPrimaryLocation")
+  directives Directive[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+}
+
+model OperatingRoom {
+  id         String         @id @default(cuid())
+  code       String         @unique
+  name       String
+  locationId String
+  location   Location       @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  sortOrder  Int            @default(0)
+  isActive   Boolean        @default(true)
+  schedules  RoomSchedule[]
+  templates  ShiftTemplate[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([locationId])
+}
+
+// ─────────────────────── Personal & Rechte ───────────────────────
+
+model User {
+  id                   String          @id @default(cuid())
+  name                 String
+  email                String          @unique
+  passwordHash         String
+  professionGroup      ProfessionGroup
+  role                 UserRole
+  /// Granulare Rechte als JSON-Array von Strings, z. B. ["PLAN_VIEW","PLAN_EDIT"]. Katalog: src/lib/permissions.ts
+  permissions          Json
+  /// Optionales Zweitpasswort für den Zugriff auf SensitiveEmployeeData
+  hrSecondPasswordHash String?
+  primaryLocationId    String?
+  primaryLocation      Location?       @relation("UserPrimaryLocation", fields: [primaryLocationId], references: [id], onDelete: SetNull)
+  isActive             Boolean         @default(true)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  qualifications       UserQualification[]
+  sensitiveData        SensitiveEmployeeData?
+  assignments          Assignment[]    @relation("AssignmentUser")
+  assignmentsMade      Assignment[]    @relation("AssignmentAssignedBy")
+  publishedVersions    PlanVersion[]   @relation("PlanVersionPublishedBy")
+  createdVersions      PlanVersion[]   @relation("PlanVersionCreatedBy")
+  auditEntries         AuditLog[]
+  staffRequests        StaffRequest[]  @relation("StaffRequestUser")
+  swapRequestsReceived StaffRequest[]  @relation("StaffRequestSwapPartner")
+  decidedRequests      StaffRequest[]  @relation("StaffRequestDecidedBy")
+  directivesCreated    Directive[]
+  directiveReceipts    DirectiveReceipt[]
+  clockEvents          RawClockEvent[]
+  correctionsFor       TimeCorrectionRequest[] @relation("CorrectionForUser")
+  correctionsRequested TimeCorrectionRequest[] @relation("CorrectionRequestedBy")
+  correctionsReviewed  TimeCorrectionRequest[] @relation("CorrectionReviewedBy")
+
+  @@index([role])
+  @@index([professionGroup])
+}
+
+model Qualification {
+  id              String              @id @default(cuid())
+  code            String              @unique
+  name            String
+  professionGroup ProfessionGroup?
+  description     String?
+  users           UserQualification[]
+  demandSlots     DemandSlot[]
+  templateDemands ShiftTemplateDemand[]
+}
+
+/// m:n User ↔ Qualification
+model UserQualification {
+  userId          String
+  qualificationId String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  qualification   Qualification @relation(fields: [qualificationId], references: [id], onDelete: Restrict)
+  validUntil      DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@id([userId, qualificationId])
+  @@index([qualificationId])
+}
+
+/// Sensible HR-Daten – bewusst eigene Tabelle. Niemals in Planungs-Queries includen.
+/// Zugriff nur über src/lib/hr.ts (prüft Recht HR_SENSITIVE_VIEW + Zweitpasswort).
+model SensitiveEmployeeData {
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contractType        String?
+  weeklyHoursContract Float?
+  contractStart       DateTime?
+  contractEnd         DateTime?
+  notes               String?
+  absenceReasonNotes  String?
+  updatedAt           DateTime  @updatedAt
+}
+
+// ─────────────────────── Planung: OP-Zeit vs. Bedarf ───────────────────────
+
+/// Reine OP-Zeit eines Saals an einem Tag
+model RoomSchedule {
+  id              String         @id @default(cuid())
+  date            DateTime
+  operatingRoomId String
+  operatingRoom   OperatingRoom  @relation(fields: [operatingRoomId], references: [id], onDelete: Restrict)
+  opStart         DateTime
+  opEnd           DateTime
+  note            String?
+  templateId      String?
+  template        ShiftTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  demandSlots     DemandSlot[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([operatingRoomId, date])
+  @@index([date])
+}
+
+/// Bedarf: wer (Berufsgruppe/Qualifikation) wird wann (Dienstzeit, getrennt von OP-Zeit) gebraucht.
+/// Ein Slot bleibt immer bestehen – ohne Assignment ist er eine sichtbare Lücke.
+model DemandSlot {
+  id                      String           @id @default(cuid())
+  roomScheduleId          String
+  roomSchedule            RoomSchedule     @relation(fields: [roomScheduleId], references: [id], onDelete: Cascade)
+  label                   String?
+  requiredProfessionGroup ProfessionGroup
+  requiredQualificationId String?
+  requiredQualification   Qualification?   @relation(fields: [requiredQualificationId], references: [id], onDelete: Restrict)
+  shiftStart              DateTime
+  shiftEnd                DateTime
+  /// Status bezogen auf den aktuellen Entwurf – wird per Trigger aus den Entwurfs-Assignments abgeleitet
+  status                  DemandSlotStatus @default(OPEN)
+  assignments             Assignment[]
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  @@index([roomScheduleId])
+  @@index([status])
+}
+
+/// Zuweisung einer Person zu einem Bedarf innerhalb einer Planversion (Entwurf oder veröffentlicht).
+/// Pro Slot und Version höchstens eine Zuweisung (1:1). Löschen entfernt nur die Zuweisung, nie den Slot.
+model Assignment {
+  id            String      @id @default(cuid())
+  demandSlotId  String
+  demandSlot    DemandSlot  @relation(fields: [demandSlotId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation("AssignmentUser", fields: [userId], references: [id], onDelete: Restrict)
+  planVersionId String
+  planVersion   PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  assignedById  String?
+  assignedBy    User?       @relation("AssignmentAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  note          String?
+  createdAt     DateTime    @default(now())
+
+  @@unique([demandSlotId, planVersionId])
+  @@index([userId])
+  @@index([planVersionId])
+}
+
+/// Wiederkehrende Saalvorlage (OP-Zeit) …
+model ShiftTemplate {
+  id              String                @id @default(cuid())
+  name            String
+  operatingRoomId String
+  operatingRoom   OperatingRoom         @relation(fields: [operatingRoomId], references: [id], onDelete: Cascade)
+  /// ISO-Wochentag 1 = Montag … 7 = Sonntag
+  weekday         Int
+  opStartTime     String // "HH:MM" lokal
+  opEndTime       String
+  isActive        Boolean               @default(true)
+  demands         ShiftTemplateDemand[]
+  roomSchedules   RoomSchedule[]
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@unique([operatingRoomId, weekday, name])
+}
+
+/// … und der zugehörige wiederkehrende Bedarf
+model ShiftTemplateDemand {
+  id                      String          @id @default(cuid())
+  templateId              String
+  template                ShiftTemplate   @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  label                   String?
+  requiredProfessionGroup ProfessionGroup
+  requiredQualificationId String?
+  requiredQualification   Qualification?  @relation(fields: [requiredQualificationId], references: [id], onDelete: Restrict)
+  shiftStartTime          String // "HH:MM" lokal
+  shiftEndTime            String
+  count                   Int             @default(1)
+}
+
+// ─────────────────────── Regeln ───────────────────────
+
+/// thresholdValue = null bei requiresThreshold = true  →  Regel ist UNGEKLÄRT.
+/// Es werden niemals Standardwerte eingesetzt.
+model RuleConfig {
+  id                String       @id @default(cuid())
+  key               String       @unique
+  name              String
+  type              RuleType
+  severity          RuleSeverity
+  requiresThreshold Boolean      @default(false)
+  thresholdValue    Float?
+  thresholdUnit     String?
+  description       String?
+  isActive          Boolean      @default(true)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+// ─────────────────────── Versionen & Audit ───────────────────────
+
+model PlanVersion {
+  id            String            @id @default(cuid())
+  periodStart   DateTime
+  periodEnd     DateTime
+  status        PlanVersionStatus @default(DRAFT)
+  /// "v1.0", "v1.1" … – nur bei PUBLISHED gesetzt
+  label         String?
+  versionMajor  Int?
+  versionMinor  Int?
+  basedOnId     String?
+  basedOn       PlanVersion?      @relation("PlanVersionLineage", fields: [basedOnId], references: [id], onDelete: SetNull)
+  derived       PlanVersion[]     @relation("PlanVersionLineage")
+  /// Eingefrorener Stand zum Veröffentlichungszeitpunkt
+  snapshotJson  Json?
+  createdById   String?
+  createdBy     User?             @relation("PlanVersionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  publishedAt   DateTime?
+  publishedById String?
+  publishedBy   User?             @relation("PlanVersionPublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
+  assignments   Assignment[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@unique([periodStart, label])
+  @@index([periodStart, status])
+}
+
+/// Unveränderliches Protokoll (UPDATE/DELETE per Trigger gesperrt)
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action     String
+  entityType String
+  entityId   String
+  beforeJson Json?
+  afterJson  Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ─────────────────────── Anträge & Dienstanweisungen ───────────────────────
+
+/// Wirkt erst nach Entscheidung auf den Plan (planVisibleStatus nur bei APPROVED, per Trigger erzwungen).
+/// reasonSensitive ist per globalem Prisma-omit standardmäßig ausgeblendet.
+model StaffRequest {
+  id                String             @id @default(cuid())
+  type              StaffRequestType
+  status            RequestStatus      @default(PENDING)
+  userId            String
+  user              User               @relation("StaffRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  dateFrom          DateTime
+  dateTo            DateTime
+  /// Nicht-sensibler Freitext, z. B. Dienstwunsch
+  note              String?
+  /// Sensibler Grund – getrennt vom planungsrelevanten Status
+  reasonSensitive   String?
+  planVisibleStatus PlanVisibleStatus?
+  swapWithUserId    String?
+  swapWithUser      User?              @relation("StaffRequestSwapPartner", fields: [swapWithUserId], references: [id], onDelete: SetNull)
+  decidedById       String?
+  decidedBy         User?              @relation("StaffRequestDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt         DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([userId, status])
+}
+
+model Directive {
+  id                    String             @id @default(cuid())
+  title                 String
+  body                  String
+  /// Zielgruppe: null = alle
+  targetProfessionGroup ProfessionGroup?
+  targetRole            UserRole?
+  targetLocationId      String?
+  targetLocation        Location?          @relation(fields: [targetLocationId], references: [id], onDelete: SetNull)
+  requiresReceipt       Boolean            @default(true)
+  validFrom             DateTime
+  createdById           String
+  createdBy             User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  receipts              DirectiveReceipt[]
+  createdAt             DateTime           @default(now())
+}
+
+model DirectiveReceipt {
+  id          String    @id @default(cuid())
+  directiveId String
+  directive   Directive @relation(fields: [directiveId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt      DateTime  @default(now())
+
+  @@unique([directiveId, userId])
+}
+
+// ─────────────────────── Zeiterfassung ───────────────────────
+
+/// Rohstempel – append-only (UPDATE/DELETE per Trigger gesperrt). Korrekturen nur über TimeCorrectionRequest.
+model RawClockEvent {
+  id          String                  @id @default(cuid())
+  userId      String
+  user        User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type        ClockEventType
+  timestamp   DateTime
+  source      ClockEventSource        @default(WEB)
+  createdAt   DateTime                @default(now())
+  corrections TimeCorrectionRequest[]
+
+  @@index([userId, timestamp])
+}
+
+/// Vier-Augen-Prinzip: reviewedById ≠ requestedById (per Trigger erzwungen)
+model TimeCorrectionRequest {
+  id                 String          @id @default(cuid())
+  forUserId          String
+  forUser            User            @relation("CorrectionForUser", fields: [forUserId], references: [id], onDelete: Restrict)
+  rawClockEventId    String?
+  rawClockEvent      RawClockEvent?  @relation(fields: [rawClockEventId], references: [id], onDelete: Restrict)
+  /// Kalendertag, falls kein Rohstempel existiert (z. B. vergessenes Ausstempeln)
+  day                DateTime?
+  requestedType      ClockEventType
+  requestedTimestamp DateTime
+  reason             String
+  status             RequestStatus   @default(PENDING)
+  requestedById      String
+  requestedBy        User            @relation("CorrectionRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedById       String?
+  reviewedBy         User?           @relation("CorrectionReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt         DateTime?
+  reviewNote         String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([forUserId, status])
+}
+
+// ─────────────────────── Transparenz (Punkt 20) ───────────────────────
+
+model SystemTransparencyItem {
+  id          String               @id @default(cuid())
+  key         String               @unique
+  category    TransparencyCategory
+  title       String
+  description String
+  status      TransparencyStatus   @default(OPEN)
+  owner       String?
+  ruleKey     String?
+  sortOrder   Int                  @default(0)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+}

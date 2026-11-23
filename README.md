@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NaPraM Dienstplan – Sprint 1
 
-## Getting Started
+Lokal laufende Dienstplan- und Zeiterfassungs-Webanwendung für eine ambulante OP-/Anästhesiepraxis.
+Stack: Next.js 16 (App Router, TypeScript, Tailwind 4) · Prisma 6 · SQLite · lucide-react.
 
-First, run the development server:
+## Start
+
+Voraussetzung: Node.js 20.9+ (getestet mit Node 22).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install          # installiert Pakete und generiert den Prisma-Client
+npm run db:setup     # Schema anlegen + Schutz-Trigger + Demo-Daten für die laufende Woche
+npm run dev          # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Produktiv-Build lokal: `npm run build && npm start`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Befehl | Zweck |
+|---|---|
+| `npm run db:push` | Schema in `prisma/dev.db` übernehmen |
+| `npm run db:guards` | SQLite-Trigger für Fachregeln anlegen (nach **jedem** `db:push` ausführen) |
+| `npm run db:seed` | Demo-Daten (idempotent) |
+| `npm run db:setup` | alle drei Schritte |
+| `npm run db:reset` | Datenbank löschen und komplett neu aufbauen |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Datenmodell (prisma/schema.prisma)
 
-## Learn More
+- **OP-Zeit ≠ Dienstzeit**: `RoomSchedule` (reine Saal-OP-Zeit) und `DemandSlot` (Bedarf mit eigener Dienstzeit, Berufsgruppe, Qualifikation).
+- **Lücken bleiben sichtbar**: `Assignment` ist optional und 1:1 je Slot und Planversion. Löschen entfernt nur die Zuweisung; der Slot wird per Trigger wieder `OPEN`.
+- **Versionen**: `PlanVersion` als `DRAFT` oder `PUBLISHED` (`v1.0`, `v1.1` …) mit `snapshotJson`. Veröffentlichte Versionen und ihre Zuweisungen sind eingefroren.
+- **Regeln**: `RuleConfig` mit `requiresThreshold` + `thresholdValue = null` → Status **Ungeklärt**. Es werden nie Standardwerte eingesetzt.
+- **Sensible Daten**: `SensitiveEmployeeData` als eigene Tabelle; `passwordHash`, `hrSecondPasswordHash` und `StaffRequest.reasonSensitive` sind im App-Client global per `omit` ausgeblendet (`src/lib/db.ts`).
+- **Zeiterfassung**: `RawClockEvent` append-only, Korrekturen nur über `TimeCorrectionRequest`.
 
-To learn more about Next.js, take a look at the following resources:
+### Auf Datenbankebene erzwungen (prisma/db-guards.sql)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Prisma erzeugt keine Trigger/CHECKs, daher zusätzlich 18 SQLite-Trigger:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `AuditLog` und `RawClockEvent`: kein UPDATE/DELETE
+- `TimeCorrectionRequest`: `reviewedById ≠ requestedById`; Entscheidung nur mit Prüfer
+- `PlanVersion` (PUBLISHED) und deren `Assignment`s: unveränderlich
+- `DemandSlot.status` folgt den Entwurfs-Zuweisungen
+- `StaffRequest.planVisibleStatus` nur bei `APPROVED`
+- Dienst-/OP-Ende nach Beginn
 
-## Deploy on Vercel
+## Demo-Daten
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- 2 Standorte, 4 OP-Säle, 8 fiktive Mitarbeitende, 4 Qualifikationen
+- Laufende Woche Mo–Fr: 32 Bedarfe, 24 besetzt (75 %), 8 offene Lücken
+- `v1.0` veröffentlicht + Entwurf mit einer Änderung (eine Zuweisung entfernt → Lücke)
+- 4 Regeln (1 sperrend, 1 warnend, 2 ungeklärt), 2 offene Anträge, 1 Dienstanweisung, Rohstempel bis „jetzt“, 1 offener Korrekturantrag
+- Demo-Passwort aller Konten: `napram-demo` (HR-Zweitpasswort: `napram-demo-hr`) – Login folgt in einem späteren Sprint
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Der Seed erzeugt Wochendaten für die Woche, in der er ausgeführt wird. Für eine neue Woche einfach `npm run db:seed` erneut ausführen; für einen sauberen Neustart `npm run db:reset`.
+
+## Hinweise
+
+- Der **Demo-Rollenwechsler** in der Kopfzeile setzt nur ein Cookie und ersetzt keine Anmeldung.
+- Zeitpunkte werden in UTC gespeichert und in Europe/Berlin angezeigt; Kalendertage als 00:00 UTC.
+- Prisma ist bewusst auf v6 fixiert (npm-„latest“ zeigte beim Aufsetzen auf eine 8.0-RC).
