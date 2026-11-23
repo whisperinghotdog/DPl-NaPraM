@@ -1,0 +1,32 @@
+import type { PlanData } from "@/lib/plan/data";
+import type { PlanParams, PlanRoomDay, PlanSlot } from "@/lib/plan/types";
+
+export type SlotContext = { slot: PlanSlot; roomName: string; locationName: string; date: string };
+export type ProgramPrefill = { roomId?: string; date: string };
+
+export type ViewProps = {
+  data: PlanData;
+  params: PlanParams;
+  todayIso: string;
+  publishedLabel: string | null;
+  onOpenSlot: (ctx: SlotContext) => void;
+  onNewProgram: (prefill: ProgramPrefill) => void;
+};
+
+export function slotContext(rd: PlanRoomDay, slot: PlanSlot): SlotContext {
+  return { slot, roomName: rd.roomName, locationName: rd.locationName, date: rd.date };
+}
+
+/** Räume nach Standort gruppieren – Reihenfolge wie geladen */
+export function groupRoomsByLocation(rooms: PlanData["rooms"]) {
+  const groups: { locationId: string; locationName: string; rooms: PlanData["rooms"] }[] = [];
+  for (const r of rooms) {
+    let g = groups.find((x) => x.locationId === r.locationId);
+    if (!g) {
+      g = { locationId: r.locationId, locationName: r.locationName, rooms: [] };
+      groups.push(g);
+    }
+    g.rooms.push(r);
+  }
+  return groups;
+}

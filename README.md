@@ -43,6 +43,29 @@ Prisma erzeugt keine Trigger/CHECKs, daher zusätzlich 18 SQLite-Trigger:
 - `StaffRequest.planVisibleStatus` nur bei `APPROVED`
 - Dienst-/OP-Ende nach Beginn
 
+## Planung (Sprint 2) – `/dienstplan`
+
+- **4 Ansichten:** Tag (Zeitachse: OP-Zeit je Saal, darunter Bedarfe mit eigener Dienstzeit), Woche (Säle), Woche (Personen, fixierte Lückenzeile), Monat (Besetzung je Tag, Klick → Tag).
+- **Steuerleiste:** Zeitraum vor/zurück, „Heute“, Filter Standort/Berufsgruppe, „Nur Lücken hervorheben“, Live-Lückenzähler. Alles steht in der URL (teilbar).
+- **Bearbeiten im Entwurf** (Recht `PLAN_EDIT`, Demo-Rollen Pflegeleitung/Disponent):
+  - Lücke anklicken → Kandidaten nach Qualifikations-Passung; Sperr-Regeln deaktivieren „Zuweisen“, Warn-Regeln verlangen eine Bestätigung.
+  - Besetzung anklicken → „Entfernen“ löscht nur das Assignment, der Slot wird zur Lücke.
+  - „+ Saal-Programm / Bedarf“ legt OP-Zeit und Bedarfe an (ergänzt ein bestehendes Programm).
+  - Gibt es für die Woche noch keinen Entwurf, wird er aus der letzten Veröffentlichung kopiert.
+- **Markierung** (gelber Rahmen): Abweichung des Entwurfs gegenüber der letzten Veröffentlichung bzw. „neu seit v1.0“.
+- **Stammdaten:** `/stammdaten` zeigt Standorte, Säle, Personal mit Qualifikationen – ohne HR-Daten.
+
+API-Routen (jede Änderung schreibt ins `AuditLog`):
+
+| Methode | Route | Zweck |
+|---|---|---|
+| GET | `/api/demand-slots/[id]/candidates` | Kandidaten inkl. Regelprüfung |
+| POST | `/api/assignments` | Zuweisen (`acceptWarnings` für Warn-Regeln) |
+| DELETE | `/api/assignments/[id]` | Besetzung entfernen |
+| POST | `/api/room-schedules` | Saal-Programm + Bedarfe anlegen/ergänzen |
+
+Regelauswertung (`src/lib/plan/rules-engine.ts`): Wirkung kommt aus `RuleConfig.severity`; ungeklärte Regeln werden nicht geprüft und im Dialog als „nicht geprüft“ ausgewiesen.
+
 ## Demo-Daten
 
 - 2 Standorte, 4 OP-Säle, 8 fiktive Mitarbeitende, 4 Qualifikationen

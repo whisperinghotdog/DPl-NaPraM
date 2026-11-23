@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, CalendarDays, Clock, LayoutDashboard, Settings2, ShieldAlert, Smartphone, type LucideIcon } from "lucide-react";
+import { Activity, CalendarDays, Clock, LayoutDashboard, Settings2, ShieldAlert, Smartphone, Users, type LucideIcon } from "lucide-react";
 import { NAV_ITEMS, type NavIcon } from "@/lib/nav";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -13,6 +13,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   Activity,
   Settings2,
   ShieldAlert,
+  Users,
 };
 
 function isActive(pathname: string, href: string) {
