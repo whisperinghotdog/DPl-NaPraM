@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { ApiError, handleApiError, requirePermission } from "@/lib/api";
 import { ensureDraft } from "@/lib/plan/draft";
+import { slotLabel } from "@/lib/plan/slot-label";
 
 /**
  * Besetzung entfernen: löscht NUR das Assignment im Entwurf. Der DemandSlot bleibt bestehen
@@ -47,7 +48,7 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/assignments/
           action: "ASSIGNMENT_REMOVED",
           entityType: "Assignment",
           entityId: target.id,
-          beforeJson: { demandSlotId: a.demandSlotId, userId: a.userId, userName: a.user.name, planVersionId: target.planVersion.id },
+          beforeJson: { slot: await slotLabel(tx, a.demandSlotId), demandSlotId: a.demandSlotId, userId: a.userId, userName: a.user.name, planVersionId: target.planVersion.id },
           afterJson: { demandSlotId: a.demandSlotId, slotStatus: slot.status },
         },
       });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { BookmarkPlus, Plus } from "lucide-react";
 import { formatIsoDay } from "@/lib/plan/params";
 import { PROFESSION_LABELS } from "@/lib/permissions";
 import { GapBadge, GROUP_STYLE, SlotCard } from "./slot-card";
@@ -13,7 +13,7 @@ function hhmm(min: number) {
 }
 
 /** Tagesansicht: je Saal zuerst die reine OP-Zeit, darunter die Bedarfe mit eigener Dienstzeit auf gemeinsamer Zeitachse */
-export function DayView({ data, params, publishedLabel, onOpenSlot, onNewProgram }: ViewProps) {
+export function DayView({ data, params, publishedLabel, onOpenSlot, onNewProgram, onSuggest, onSaveTemplate, dnd }: ViewProps) {
   const dayRoomDays = data.roomDays.filter((rd) => rd.date === params.date);
   const canEdit = data.editor.canEdit;
 
@@ -112,13 +112,22 @@ export function DayView({ data, params, publishedLabel, onOpenSlot, onNewProgram
                           <div className="text-[11px] text-slate-500">{rd.slots.length} Bedarf{rd.slots.length === 1 ? "" : "e"}</div>
                         </div>
                         {canEdit ? (
-                          <button
-                            onClick={() => onNewProgram({ roomId: room.id, date: params.date })}
-                            className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50"
-                            title="Bedarf ergänzen oder OP-Zeit ändern"
-                          >
-                            <Plus className="size-3" /> Bedarf
-                          </button>
+                          <div className="flex flex-col gap-1">
+                            <button
+                              onClick={() => onNewProgram({ roomId: room.id, date: params.date })}
+                              className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50"
+                              title="Bedarf ergänzen oder OP-Zeit ändern"
+                            >
+                              <Plus className="size-3" /> Bedarf
+                            </button>
+                            <button
+                              onClick={() => onSaveTemplate(rd)}
+                              className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50"
+                              title="Diese Saal-Konfiguration als Vorlage speichern"
+                            >
+                              <BookmarkPlus className="size-3" /> Vorlage
+                            </button>
+                          </div>
                         ) : null}
                       </div>
                       <div className="relative h-10 flex-1">
@@ -147,7 +156,15 @@ export function DayView({ data, params, publishedLabel, onOpenSlot, onNewProgram
                       return (
                         <div key={slot.id} className="flex items-stretch border-t border-slate-100">
                           <div className={`${LABEL_COL} px-2 py-1.5`}>
-                            <SlotCard slot={slot} publishedLabel={publishedLabel} dimAssigned={params.gapsOnly} onOpen={() => onOpenSlot(ctx)} showTime={false} />
+                            <SlotCard
+                              slot={slot}
+                              publishedLabel={publishedLabel}
+                              dimAssigned={params.gapsOnly}
+                              onOpen={() => onOpenSlot(ctx)}
+                              onSuggest={canEdit && gap ? () => onSuggest(ctx) : undefined}
+                              dnd={dnd}
+                              showTime={false}
+                            />
                           </div>
                           <div className="relative min-h-14 flex-1">
                             {grid}

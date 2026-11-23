@@ -429,6 +429,44 @@ async function seedMasterData() {
     }
   }
 
+  // Benannte Vorlagen für "Vorlage anwenden" (hängen technisch an OP 1 / Montag, gelten für jeden Saal & Tag)
+  const LIBRARY = [
+    {
+      name: "Standard-OP-Tag",
+      op: ["07:30", "15:30"],
+      demands: [
+        { label: "Anästhesiepflege", group: "PFLEGE" as const, qual: "ANAESTH_PFLEGE" as const, start: "06:40", end: "16:00" },
+        { label: "Anästhesist:in", group: "ARZT" as const, qual: "FA_ANAESTH" as const, start: "07:15", end: "15:45" },
+      ],
+    },
+    {
+      name: "Kurzer OP-Vormittag",
+      op: ["07:30", "13:00"],
+      demands: [
+        { label: "Anästhesiepflege", group: "PFLEGE" as const, qual: "ANAESTH_PFLEGE" as const, start: "06:45", end: "13:45" },
+        { label: "Anästhesist:in", group: "ARZT" as const, qual: "FA_ANAESTH" as const, start: "07:15", end: "13:30" },
+      ],
+    },
+  ];
+  for (const t of LIBRARY) {
+    const tpl = await prisma.shiftTemplate.upsert({
+      where: { operatingRoomId_weekday_name: { operatingRoomId: rooms.OP1, weekday: 1, name: t.name } },
+      update: { opStartTime: t.op[0], opEndTime: t.op[1] },
+      create: { name: t.name, operatingRoomId: rooms.OP1, weekday: 1, opStartTime: t.op[0], opEndTime: t.op[1] },
+    });
+    await prisma.shiftTemplateDemand.deleteMany({ where: { templateId: tpl.id } });
+    await prisma.shiftTemplateDemand.createMany({
+      data: t.demands.map((d) => ({
+        templateId: tpl.id,
+        label: d.label,
+        requiredProfessionGroup: d.group,
+        requiredQualificationId: quals[d.qual],
+        shiftStartTime: d.start,
+        shiftEndTime: d.end,
+      })),
+    });
+  }
+
   return { locations, rooms, quals, users, templates };
 }
 

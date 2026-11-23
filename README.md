@@ -66,6 +66,23 @@ API-Routen (jede Änderung schreibt ins `AuditLog`):
 
 Regelauswertung (`src/lib/plan/rules-engine.ts`): Wirkung kommt aus `RuleConfig.severity`; ungeklärte Regeln werden nicht geprüft und im Dialog als „nicht geprüft“ ausgewiesen.
 
+## Disposition, Prüfung & Versionen (Sprint 3)
+
+- **Drag & Drop** (Woche (Säle) und Tag): Personen aus der Seitenleiste „Verfügbares Personal“ auf eine Lücke ziehen oder eingeteilte Personen auf eine andere Lücke ziehen (Umbesetzen). Gleiche Regelprüfung wie im Dialog: Sperre → Abbruch mit Meldung, Warnung → Bestätigung, OK → sofort.
+- **Vorlagen:** „Vorlage anwenden“ (Saal + Tage + Vorlage → Saal-Programm mit offenen Bedarfen; Tage mit vorhandenem Programm werden übersprungen). Lesezeichen-Symbol am Saal = Konfiguration als Vorlage speichern. Seed liefert „Standard-OP-Tag“ und „Kurzer OP-Vormittag“.
+- **Vorschläge:** Button „Vorschlag“ an jeder Lücke und im Dialog – bis zu 3 Kandidaten mit Begründung (Qualifikation, Zeitkonflikt, Wochenauslastung, Stammstandort, ungeklärte Regeln). „Übernehmen“ weist sofort zu.
+- **Prüf-Leiste (OK / Warnung / Sperre / Ungeklärt)** für die angezeigte Woche; Klick öffnet den Prüfbericht mit Sprung zum Slot.
+- **Veröffentlichen** (Recht `PLAN_PUBLISH`, nur bei 0 Sperren): Änderungs-Zusammenfassung, optionaler Kommentar → neue eingefrorene Version `v1.1`, `v1.2` … Mitarbeitende („Mein Bereich“) sehen immer die letzte Veröffentlichung.
+- **Versionen & Verlauf:** Liste aller Versionen, Read-only-Inhalt, Vergleich mit aktuellem Stand oder anderer Version; lesbares Änderungsprotokoll (Recht `AUDIT_VIEW`) mit Filter nach Zeitraum und Aktion.
+
+Weitere API-Routen: `POST /api/assignments/move`, `GET /api/demand-slots/[id]/suggestions`, `GET|POST /api/templates`, `POST /api/templates/apply`, `POST /api/plan-versions/publish`, `GET /api/plan-versions`, `GET /api/plan-versions/[id]/compare?with=current|<id>`, `GET /api/audit`.
+
+Hinweise:
+- Keine Schema-Änderung in Sprint 3. Der Versions-Kommentar steht im eingefrorenen `snapshotJson` (und im AuditLog).
+- `ShiftTemplate` hängt laut Modell an Saal + Wochentag; inhaltsgleiche Einträge gleichen Namens werden als eine Vorlage angezeigt und lassen sich auf jeden Saal/Tag anwenden.
+- Offene Lücken gelten im Prüfbericht als Information, nicht als Regelverletzung (dafür gibt es keine Regel in `RuleConfig`). Genehmigte Abwesenheiten erscheinen als Warnung „Hinweis, keine Regel“.
+- Nach `npm run db:reset` den laufenden Server neu starten (er hält sonst die gelöschte DB-Datei offen).
+
 ## Demo-Daten
 
 - 2 Standorte, 4 OP-Säle, 8 fiktive Mitarbeitende, 4 Qualifikationen

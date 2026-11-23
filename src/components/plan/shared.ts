@@ -1,5 +1,6 @@
 import type { PlanData } from "@/lib/plan/data";
 import type { PlanParams, PlanRoomDay, PlanSlot } from "@/lib/plan/types";
+import type { DndHandlers } from "./slot-card";
 
 export type SlotContext = { slot: PlanSlot; roomName: string; locationName: string; date: string };
 export type ProgramPrefill = { roomId?: string; date: string };
@@ -11,6 +12,11 @@ export type ViewProps = {
   publishedLabel: string | null;
   onOpenSlot: (ctx: SlotContext) => void;
   onNewProgram: (prefill: ProgramPrefill) => void;
+  /** Vorschlag für eine Lücke öffnen */
+  onSuggest: (ctx: SlotContext) => void;
+  /** Saal-Konfiguration eines Tages als Vorlage speichern */
+  onSaveTemplate: (rd: PlanRoomDay) => void;
+  dnd: DndHandlers;
 };
 
 export function slotContext(rd: PlanRoomDay, slot: PlanSlot): SlotContext {

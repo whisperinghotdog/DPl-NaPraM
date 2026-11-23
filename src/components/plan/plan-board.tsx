@@ -1,21 +1,51 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, ChevronLeft, ChevronRight, Loader2, Lock, Plus } from "lucide-react";
+import {
+  Ban,
+  ChevronLeft,
+  ChevronRight,
+  CircleHelp,
+  History,
+  Loader2,
+  Lock,
+  PanelRightOpen,
+  Plus,
+  Send,
+  ShieldCheck,
+  TriangleAlert,
+  Wand2,
+} from "lucide-react";
 import type { PlanData } from "@/lib/plan/data";
 import { addDaysIso, formatIsoDay, mondayIso, parseDay, planHref, shiftDate, VIEW_LABELS } from "@/lib/plan/params";
-import type { GroupFilter, PlanParams, PlanView } from "@/lib/plan/types";
+import type { GroupFilter, PlanCheck, PlanParams, PlanRoomDay, PlanSlot, PlanView, VersionStatus } from "@/lib/plan/types";
 import { AssignDialog } from "./assign-dialog";
+import { CheckDrawer } from "./check-drawer";
 import { DayView } from "./day-view";
+import { HistoryDrawer } from "./history-drawer";
 import { MonthView } from "./month-view";
 import { ProgramDrawer } from "./program-drawer";
+import { PublishDialog } from "./publish-dialog";
 import type { ProgramPrefill, SlotContext, ViewProps } from "./shared";
+import { ConfirmWarnings, SaveTemplateDialog } from "./small-dialogs";
+import type { DragPayload } from "./slot-card";
+import { StaffSidebar } from "./staff-sidebar";
+import { TemplateDrawer } from "./template-drawer";
 import { WeekPeopleView } from "./week-people-view";
 import { WeekRoomsView } from "./week-rooms-view";
 
-type Props = { params: PlanParams; todayIso: string; data: PlanData; actorName: string | null };
+type Props = {
+  params: PlanParams;
+  todayIso: string;
+  data: PlanData;
+  actorName: string | null;
+  check: PlanCheck;
+  status: VersionStatus;
+  canPublish: boolean;
+  canAudit: boolean;
+};
 
 function isoWeek(iso: string): number {
   const d = parseDay(iso);
@@ -42,41 +72,160 @@ const GROUPS: { key: GroupFilter; label: string }[] = [
   { key: "ARZT", label: "Arzt" },
 ];
 
-export function PlanBoard({ params, todayIso, data, actorName }: Props) {
+type Toast = { text: string; tone: "info" | "error" };
+type Confirm = { title: string; warnings: string[]; run: () => void };
+
+export function PlanBoard({ params, todayIso, data, actorName, check, status, canPublish, canAudit }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [slotCtx, setSlotCtx] = useState<SlotContext | null>(null);
+  const [slotCtx, setSlotCtx] = useState<{ ctx: SlotContext; suggest: boolean } | null>(null);
   const [program, setProgram] = useState<ProgramPrefill | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [saveTpl, setSaveTpl] = useState<PlanRoomDay | null>(null);
+  const [panel, setPanel] = useState<"check" | "publish" | "history" | "template" | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [sidebar, setSidebar] = useState(true);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const canEdit = data.editor.canEdit;
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4500);
+    const t = setTimeout(() => setToast(null), toast.tone === "error" ? 7000 : 4500);
     return () => clearTimeout(t);
   }, [toast]);
 
   const go = (patch: Partial<PlanParams>) => startTransition(() => router.push(planHref(params, patch), { scroll: false }));
-  const refresh = (message: string) => {
-    setToast(message);
-    startTransition(() => router.refresh());
-  };
+  const refresh = useCallback(
+    (text: string) => {
+      setToast({ text, tone: "info" });
+      startTransition(() => router.refresh());
+    },
+    [router],
+  );
+
+  /** Drag & Drop: gleiche Regelprüfung wie der Dialog (Sperre → Abbruch, Warnung → Bestätigung, OK → zuweisen) */
+  async function dropOnSlot(slot: PlanSlot, payload: DragPayload, accept = false): Promise<void> {
+    {
+      const isMove = payload.kind === "move";
+      if (isMove && payload.fromSlotId === slot.id) return;
+      const res = await fetch(isMove ? "/api/assignments/move" : "/api/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isMove
+            ? { assignmentId: payload.assignmentId, toSlotId: slot.id, acceptWarnings: accept }
+            : { demandSlotId: slot.id, userId: payload.userId, acceptWarnings: accept, source: "DRAG_DROP" },
+        ),
+      });
+      const target = `${slot.qualificationName ?? slot.label} ${slot.startLabel}–${slot.endLabel}`;
+      if (res.ok) return refresh(isMove ? `${payload.name} umbesetzt → ${target} (alter Slot ist jetzt Lücke)` : `${payload.name} → ${target}`);
+      const body = (await res.json().catch(() => ({}))) as { error?: string; blocks?: string[]; warnings?: string[]; needsConfirmation?: boolean };
+      if (body.needsConfirmation && body.warnings) {
+        return setConfirm({
+          title: `${payload.name} trotz Warnung ${isMove ? "umbesetzen" : "einteilen"}?`,
+          warnings: body.warnings,
+          run: () => void dropOnSlot(slot, payload, true),
+        });
+      }
+      setToast({ tone: "error", text: `Gesperrt: ${payload.name} – ${(body.blocks ?? [body.error ?? "Fehler"]).join("; ")}` });
+    }
+  }
 
   const publishedLabel = data.focusVersions.published?.label ?? null;
   const filtered = params.loc !== "ALLE" || params.group !== "ALLE";
   const counterScope = params.view === "monat" ? "in diesem Monat" : "in dieser Woche";
+  const showSidebar = (params.view === "tag" || params.view === "woche-saele") && data.roomDays.length > 0;
+  const weekLabel = `KW ${isoWeek(params.date)}`;
+  const publishBlockedReason = !status.hasDraft
+    ? "Kein offener Entwurf"
+    : check.blocks.length
+      ? `${check.blocks.length} Sperre(n) – erst beheben`
+      : null;
+
   const viewProps: ViewProps = {
     data,
     params,
     todayIso,
     publishedLabel,
-    onOpenSlot: setSlotCtx,
+    onOpenSlot: (ctx) => setSlotCtx({ ctx, suggest: false }),
     onNewProgram: setProgram,
+    onSuggest: (ctx) => setSlotCtx({ ctx, suggest: true }),
+    onSaveTemplate: setSaveTpl,
+    dnd: { enabled: canEdit, onDrop: (slot, p) => void dropOnSlot(slot, p) },
   };
 
   return (
     <div className="space-y-4">
-      {/* ── Steuerleiste ── */}
       <div className="sticky top-0 z-30 -mx-4 space-y-3 border-b border-slate-200 bg-[#f6f7f9]/95 px-4 pb-3 pt-1 backdrop-blur md:-mx-8 md:px-8">
+        {/* ── Plan-Status: Entwurf vs. Veröffentlichung + Prüf-Leiste ── */}
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
+          <span className="text-xs font-semibold text-slate-500">{weekLabel}</span>
+          {status.hasDraft ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+              <Lock className="size-3.5" /> Aktueller Entwurf <span className="font-normal">(nicht für Mitarbeitende sichtbar)</span>
+            </span>
+          ) : (
+            <span className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">Kein offener Entwurf</span>
+          )}
+          {status.published ? (
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-600" title={status.changes.text}>
+              Veröffentlicht:
+              <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200">{status.published.label}</span>
+              {status.hasDraft ? (
+                <span className={status.changes.total ? "font-medium text-amber-800" : "text-slate-500"}>
+                  · {status.changes.total} unveröffentlichte Änderung{status.changes.total === 1 ? "" : "en"}
+                </span>
+              ) : null}
+            </span>
+          ) : (
+            <span className="text-xs text-slate-500">Noch nie veröffentlicht</span>
+          )}
+
+          <button
+            onClick={() => setPanel("check")}
+            className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs hover:border-slate-300"
+            aria-label="Prüfbericht öffnen"
+          >
+            <span className="px-1 font-semibold text-slate-500">Prüfung</span>
+            <span className={`inline-flex items-center gap-1 rounded px-1.5 py-1 font-semibold ${check.blocks.length ? "bg-red-600 text-white" : "bg-white text-slate-400"}`}>
+              <Ban className="size-3.5" /> {check.blocks.length} Sperre{check.blocks.length === 1 ? "" : "n"}
+            </span>
+            <span className={`inline-flex items-center gap-1 rounded px-1.5 py-1 font-semibold ${check.warnings.length ? "bg-amber-400 text-amber-950" : "bg-white text-slate-400"}`}>
+              <TriangleAlert className="size-3.5" /> {check.warnings.length} Warnung{check.warnings.length === 1 ? "" : "en"}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-1 ${check.unresolved.length ? "bg-violet-100 text-violet-800" : "bg-white text-slate-400"}`}
+              title="Ungeklärte Regeln werden nicht geprüft – keine Grenzwerte erfunden"
+            >
+              <CircleHelp className="size-3.5" />
+              <span className="font-semibold">{check.unresolved.length} ungeklärt</span>
+              {check.unresolved.length ? <span className="hidden xl:inline">: {check.unresolved.map((r) => r.name.split(" ")[0]).join(", ")} – keine Grenzwerte erfunden</span> : null}
+            </span>
+            {!check.blocks.length && !check.warnings.length ? (
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-1 font-semibold text-emerald-700">
+                <ShieldCheck className="size-3.5" /> OK
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            onClick={() => setPanel("history")}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <History className="size-3.5" /> Versionen & Verlauf
+          </button>
+          {canPublish ? (
+            <button
+              onClick={() => setPanel("publish")}
+              disabled={Boolean(publishBlockedReason)}
+              title={publishBlockedReason ?? `Als ${status.nextLabel} veröffentlichen`}
+              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+            >
+              <Send className="size-3.5" /> Plan veröffentlichen
+            </button>
+          ) : null}
+        </div>
+
+        {/* ── Ansicht & Zeitraum ── */}
         <div className="flex flex-wrap items-center gap-3">
           <nav className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm" aria-label="Ansicht">
             {VIEWS.map((v) => (
@@ -103,11 +252,7 @@ export function PlanBoard({ params, todayIso, data, actorName }: Props) {
             >
               <ChevronLeft className="size-4" />
             </Link>
-            <Link
-              href={planHref(params, { date: todayIso })}
-              scroll={false}
-              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-            >
+            <Link href={planHref(params, { date: todayIso })} scroll={false} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
               Heute
             </Link>
             <Link
@@ -137,6 +282,7 @@ export function PlanBoard({ params, todayIso, data, actorName }: Props) {
           </div>
         </div>
 
+        {/* ── Filter & Aktionen ── */}
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-sm text-slate-600">
             Standort
@@ -170,34 +316,34 @@ export function PlanBoard({ params, todayIso, data, actorName }: Props) {
             </div>
           </div>
 
-          <button
-            role="switch"
-            aria-checked={params.gapsOnly}
-            onClick={() => go({ gapsOnly: !params.gapsOnly })}
-            className="flex items-center gap-2 text-sm text-slate-700"
-          >
+          <button role="switch" aria-checked={params.gapsOnly} onClick={() => go({ gapsOnly: !params.gapsOnly })} className="flex items-center gap-2 text-sm text-slate-700">
             <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${params.gapsOnly ? "bg-red-600" : "bg-slate-300"}`}>
               <span className={`inline-block size-4 rounded-full bg-white shadow transition ${params.gapsOnly ? "translate-x-4.5" : "translate-x-0.5"}`} />
             </span>
             Nur Lücken hervorheben
           </button>
 
-          <div className="ml-auto flex items-center gap-3">
-            {data.focusVersions.published ? (
-              <span className="hidden items-center gap-1.5 text-xs text-slate-500 lg:flex">
-                <CalendarClock className="size-3.5" />
-                {data.focusVersions.draft ? "Entwurf · Änderungen ggü." : "Veröffentlicht:"}{" "}
-                <span className="rounded bg-emerald-50 px-1 font-medium text-emerald-700 ring-1 ring-emerald-200">{publishedLabel}</span>
-                <span className="inline-block size-2.5 rounded-sm outline outline-2 outline-amber-400" /> markiert
-              </span>
-            ) : null}
-            {data.editor.canEdit ? (
-              <button
-                onClick={() => setProgram({ date: params.view === "monat" ? todayIso : params.date })}
-                className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
-              >
-                <Plus className="size-4" /> Saal-Programm / Bedarf
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {showSidebar && !sidebar ? (
+              <button onClick={() => setSidebar(true)} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+                <PanelRightOpen className="size-4" /> Personal
               </button>
+            ) : null}
+            {canEdit ? (
+              <>
+                <button
+                  onClick={() => setPanel("template")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-brand-600 bg-white px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+                >
+                  <Wand2 className="size-4" /> Vorlage anwenden
+                </button>
+                <button
+                  onClick={() => setProgram({ date: params.view === "monat" ? todayIso : params.date })}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
+                >
+                  <Plus className="size-4" /> Saal-Programm / Bedarf
+                </button>
+              </>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs text-slate-600" title={actorName ?? undefined}>
                 <Lock className="size-3.5" /> Nur Ansicht (Recht „Entwurf bearbeiten“ fehlt)
@@ -207,34 +353,53 @@ export function PlanBoard({ params, todayIso, data, actorName }: Props) {
         </div>
       </div>
 
-      {/* ── Ansicht ── */}
-      {params.view !== "monat" && data.roomDays.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
-          <p className="text-sm text-slate-600">In diesem Zeitraum gibt es noch keine Saal-Programme{filtered ? " (mit diesen Filtern)" : ""}.</p>
-          {data.editor.canEdit ? (
-            <button
-              onClick={() => setProgram({ date: params.date })}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
-            >
-              <Plus className="size-4" /> Saal-Programm anlegen
-            </button>
-          ) : null}
+      {/* ── Ansicht + Personal-Seitenleiste ── */}
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          {params.view !== "monat" && data.roomDays.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+              <p className="text-sm text-slate-600">In diesem Zeitraum gibt es noch keine Saal-Programme{filtered ? " (mit diesen Filtern)" : ""}.</p>
+              {canEdit ? (
+                <div className="mt-3 flex justify-center gap-2">
+                  <button
+                    onClick={() => setPanel("template")}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-brand-600 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+                  >
+                    <Wand2 className="size-4" /> Vorlage anwenden
+                  </button>
+                  <button
+                    onClick={() => setProgram({ date: params.date })}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+                  >
+                    <Plus className="size-4" /> Saal-Programm anlegen
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : params.view === "tag" ? (
+            <DayView {...viewProps} />
+          ) : params.view === "woche-saele" ? (
+            <WeekRoomsView {...viewProps} />
+          ) : params.view === "woche-personen" ? (
+            <WeekPeopleView {...viewProps} />
+          ) : (
+            <MonthView {...viewProps} />
+          )}
         </div>
-      ) : params.view === "tag" ? (
-        <DayView {...viewProps} />
-      ) : params.view === "woche-saele" ? (
-        <WeekRoomsView {...viewProps} />
-      ) : params.view === "woche-personen" ? (
-        <WeekPeopleView {...viewProps} />
-      ) : (
-        <MonthView {...viewProps} />
-      )}
+        {showSidebar && sidebar ? (
+          <div className="hidden lg:block">
+            <StaffSidebar persons={data.persons} weekDays={data.weekProgramDays} canEdit={canEdit} onCollapse={() => setSidebar(false)} />
+          </div>
+        ) : null}
+      </div>
 
+      {/* ── Dialoge & Drawer ── */}
       {slotCtx ? (
         <AssignDialog
-          key={slotCtx.slot.id + (slotCtx.slot.assignee?.assignmentId ?? "")}
-          ctx={slotCtx}
-          canEdit={data.editor.canEdit}
+          key={slotCtx.ctx.slot.id + (slotCtx.ctx.slot.assignee?.assignmentId ?? "") + slotCtx.suggest}
+          ctx={slotCtx.ctx}
+          initialSuggest={slotCtx.suggest}
+          canEdit={canEdit}
           publishedLabel={publishedLabel}
           onClose={() => setSlotCtx(null)}
           onDone={(m) => {
@@ -251,7 +416,7 @@ export function PlanBoard({ params, todayIso, data, actorName }: Props) {
           onClose={() => setProgram(null)}
           onDone={(m, date) => {
             setProgram(null);
-            setToast(m);
+            setToast({ text: m, tone: "info" });
             startTransition(() => {
               if (params.view === "tag" && date === params.date) router.refresh();
               else router.push(planHref(params, { view: "tag", date }), { scroll: false });
@@ -260,9 +425,61 @@ export function PlanBoard({ params, todayIso, data, actorName }: Props) {
         />
       ) : null}
 
+      {saveTpl ? (
+        <SaveTemplateDialog
+          rd={saveTpl}
+          onClose={() => setSaveTpl(null)}
+          onDone={(m) => {
+            setSaveTpl(null);
+            refresh(m);
+          }}
+        />
+      ) : null}
+
+      {panel === "template" ? (
+        <TemplateDrawer
+          data={data}
+          dateIso={params.view === "monat" ? todayIso : params.date}
+          onClose={() => setPanel(null)}
+          onDone={(m) => {
+            setPanel(null);
+            refresh(m);
+          }}
+        />
+      ) : null}
+      {panel === "check" ? <CheckDrawer check={check} params={params} onClose={() => setPanel(null)} /> : null}
+      {panel === "publish" ? (
+        <PublishDialog
+          status={status}
+          check={check}
+          onClose={() => setPanel(null)}
+          onDone={(m) => {
+            setPanel(null);
+            refresh(m);
+          }}
+        />
+      ) : null}
+      {panel === "history" ? <HistoryDrawer canAudit={canAudit} onClose={() => setPanel(null)} /> : null}
+
+      {confirm ? (
+        <ConfirmWarnings
+          title={confirm.title}
+          warnings={confirm.warnings}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            const run = confirm.run;
+            setConfirm(null);
+            run();
+          }}
+        />
+      ) : null}
+
       {toast ? (
-        <div role="status" className="fixed right-6 bottom-6 z-50 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
-          {toast}
+        <div
+          role="status"
+          className={`pointer-events-none fixed right-6 bottom-6 z-[60] max-w-md rounded-lg px-4 py-2.5 text-sm text-white shadow-lg ${toast.tone === "error" ? "bg-red-700" : "bg-slate-900"}`}
+        >
+          {toast.text}
         </div>
       ) : null}
     </div>

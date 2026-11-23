@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { BookmarkPlus, Plus } from "lucide-react";
 import { addDaysIso, formatIsoDay, mondayIso, planHref } from "@/lib/plan/params";
 import { SlotCard } from "./slot-card";
 import { groupRoomsByLocation, slotContext, type ViewProps } from "./shared";
@@ -15,7 +15,7 @@ export function weekDays(data: ViewProps["data"], dateIso: string): string[] {
 }
 
 /** Saal-Matrix: Zeilen = Standorte & Säle, Spalten = Mo–Fr (Sa nur bei Betrieb) */
-export function WeekRoomsView({ data, params, todayIso, publishedLabel, onOpenSlot, onNewProgram }: ViewProps) {
+export function WeekRoomsView({ data, params, todayIso, publishedLabel, onOpenSlot, onNewProgram, onSuggest, onSaveTemplate, dnd }: ViewProps) {
   const days = weekDays(data, params.date);
   const byCell = new Map(data.roomDays.map((rd) => [`${rd.roomId}|${rd.date}`, rd]));
   const groups = groupRoomsByLocation(data.rooms);
@@ -74,6 +74,16 @@ export function WeekRoomsView({ data, params, todayIso, publishedLabel, onOpenSl
                         <div className="tabular mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-brand-700">
                           <span className="rounded bg-brand-600 px-1 text-[10px] font-semibold text-white">OP</span>
                           {rd.opStartLabel}–{rd.opEndLabel}
+                          {canEdit ? (
+                            <button
+                              onClick={() => onSaveTemplate(rd)}
+                              className="ml-auto rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                              title="Als Vorlage speichern"
+                              aria-label={`${rd.roomName} am ${d} als Vorlage speichern`}
+                            >
+                              <BookmarkPlus className="size-3.5" />
+                            </button>
+                          ) : null}
                         </div>
                         <div className="space-y-1.5">
                           {rd.slots.map((slot) => (
@@ -83,6 +93,8 @@ export function WeekRoomsView({ data, params, todayIso, publishedLabel, onOpenSl
                               publishedLabel={publishedLabel}
                               dimAssigned={params.gapsOnly}
                               onOpen={() => onOpenSlot(slotContext(rd, slot))}
+                              onSuggest={canEdit && !slot.assignee ? () => onSuggest(slotContext(rd, slot)) : undefined}
+                              dnd={dnd}
                             />
                           ))}
                           {rd.slots.length === 0 ? <div className="text-xs text-slate-400">keine Bedarfe (Filter)</div> : null}

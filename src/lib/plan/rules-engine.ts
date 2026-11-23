@@ -28,7 +28,14 @@ export type CheckResult = {
  * - Nur aktive und geklärte Regeln werden ausgewertet; ungeklärte (Grenzwert fehlt) werden ausdrücklich NICHT geprüft.
  * - Wirkung (sperren/warnen) kommt aus RuleConfig.severity.
  */
-export async function checkAssignments(tx: Tx, slot: SlotForCheck, userIds: string[], draftId: string | null) {
+export async function checkAssignments(
+  tx: Tx,
+  slot: SlotForCheck,
+  userIds: string[],
+  draftId: string | null,
+  /** Slots, die bei der Überschneidungsprüfung ignoriert werden (z. B. Quelle beim Umbesetzen) */
+  excludeSlotIds: string[] = [],
+) {
   const [rules, users, sameDay, absences] = await Promise.all([
     tx.ruleConfig.findMany(),
     tx.user.findMany({
@@ -40,7 +47,7 @@ export async function checkAssignments(tx: Tx, slot: SlotForCheck, userIds: stri
           where: {
             planVersionId: draftId,
             userId: { in: userIds },
-            demandSlotId: { not: slot.id },
+            demandSlotId: { notIn: [slot.id, ...excludeSlotIds] },
             demandSlot: { roomSchedule: { date: slot.roomSchedule.date } },
           },
           select: {

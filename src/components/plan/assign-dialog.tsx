@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Ban, Check, Loader2, Trash2, UserPlus } from "lucide-react";
+import { AlertTriangle, Ban, Check, Lightbulb, Loader2, Trash2, UserPlus } from "lucide-react";
 import { formatIsoDay } from "@/lib/plan/params";
 import { PROFESSION_LABELS } from "@/lib/permissions";
-import type { Candidate, CandidatesResponse } from "@/lib/plan/types";
+import type { Candidate, CandidatesResponse, SuggestionsResponse } from "@/lib/plan/types";
 import { Modal } from "./modal";
 import { GapBadge, GROUP_STYLE } from "./slot-card";
 import type { SlotContext } from "./shared";
@@ -15,7 +15,11 @@ type Props = {
   publishedLabel: string | null;
   onClose: () => void;
   onDone: (message: string) => void;
+  /** Dialog direkt mit Besetzungsvorschlägen öffnen */
+  initialSuggest?: boolean;
 };
+
+type Source = "DIALOG" | "SUGGESTION";
 
 const MATCH_UI: Record<Candidate["match"], { label: string; cls: string }> = {
   PASST: { label: "Passt", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
@@ -31,13 +35,36 @@ async function readError(res: Response) {
   }
 }
 
-export function AssignDialog({ ctx, canEdit, publishedLabel, onClose, onDone }: Props) {
+export function AssignDialog({ ctx, canEdit, publishedLabel, onClose, onDone, initialSuggest = false }: Props) {
   const { slot } = ctx;
   const [data, setData] = useState<CandidatesResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<{ userId: string; name: string; warnings: string[] } | null>(null);
+  const [confirm, setConfirm] = useState<{ userId: string; name: string; warnings: string[]; source: Source } | null>(null);
+  const [suggest, setSuggest] = useState<SuggestionsResponse | "loading" | null>(initialSuggest && !slot.assignee ? "loading" : null);
+
+  async function loadSuggestions() {
+    setSuggest("loading");
+    const r = await fetch(`/api/demand-slots/${slot.id}/suggestions`);
+    if (!r.ok) {
+      setSuggest(null);
+      return setError((await readError(r)).error ?? "Vorschläge konnten nicht berechnet werden");
+    }
+    setSuggest((await r.json()) as SuggestionsResponse);
+  }
+
+  useEffect(() => {
+    if (!initialSuggest || slot.assignee) return;
+    let alive = true;
+    fetch(`/api/demand-slots/${slot.id}/suggestions`)
+      .then(async (r) => (r.ok ? ((await r.json()) as SuggestionsResponse) : null))
+      .then((d) => alive && setSuggest(d))
+      .catch(() => alive && setSuggest(null));
+    return () => {
+      alive = false;
+    };
+  }, [initialSuggest, slot.id, slot.assignee]);
 
   useEffect(() => {
     if (slot.assignee) return;
@@ -54,18 +81,18 @@ export function AssignDialog({ ctx, canEdit, publishedLabel, onClose, onDone }: 
     };
   }, [slot.id, slot.assignee]);
 
-  async function assign(c: { userId: string; name: string }, acceptWarnings = false) {
+  async function assign(c: { userId: string; name: string }, acceptWarnings = false, source: Source = "DIALOG") {
     setBusy(c.userId);
     setError(null);
     const res = await fetch("/api/assignments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ demandSlotId: slot.id, userId: c.userId, acceptWarnings }),
+      body: JSON.stringify({ demandSlotId: slot.id, userId: c.userId, acceptWarnings, source }),
     });
     setBusy(null);
-    if (res.ok) return onDone(`${c.name} zugewiesen`);
+    if (res.ok) return onDone(`${c.name} zugewiesen${source === "SUGGESTION" ? " (Vorschlag übernommen)" : ""}`);
     const err = await readError(res);
-    if (err.needsConfirmation && err.warnings) return setConfirm({ ...c, warnings: err.warnings });
+    if (err.needsConfirmation && err.warnings) return setConfirm({ ...c, warnings: err.warnings, source });
     setError([err.error, ...(err.blocks ?? [])].filter(Boolean).join(" – "));
   }
 
@@ -165,7 +192,61 @@ export function AssignDialog({ ctx, canEdit, publishedLabel, onClose, onDone }: 
         <GapBadge />
         <span className="font-medium text-red-900">{PROFESSION_LABELS[slot.requiredGroup]}</span>
         <span className="text-red-800">· {slot.qualificationName ?? "ohne Qualifikationsvorgabe"}</span>
+        {canEdit ? (
+          <button
+            onClick={loadSuggestions}
+            disabled={suggest === "loading"}
+            className="ml-auto inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+          >
+            {suggest === "loading" ? <Loader2 className="size-3.5 animate-spin" /> : <Lightbulb className="size-3.5" />}
+            Vorschlag
+          </button>
+        ) : null}
       </div>
+
+      {suggest && suggest !== "loading" ? (
+        <section className="mb-5 rounded-lg border border-amber-200 bg-amber-50/50 p-3" aria-label="Besetzungsvorschläge">
+          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-amber-900">
+            <Lightbulb className="size-4" /> Vorschläge ({suggest.suggestions.length})
+          </h3>
+          {suggest.note ? <p className="mb-2 text-xs text-amber-800">{suggest.note}</p> : null}
+          <ol className="space-y-2">
+            {suggest.suggestions.map((s, i) => (
+              <li key={s.userId} className="rounded-md border border-amber-200 bg-white p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900">
+                      <span className="mr-1.5 inline-flex size-5 items-center justify-center rounded-full bg-amber-500 text-[11px] text-white">{i + 1}</span>
+                      {s.name}
+                    </div>
+                    <ul className="mt-1.5 space-y-0.5 text-xs text-slate-700">
+                      {s.reasons.map((r) => (
+                        <li key={r} className={`flex gap-1.5 ${r.startsWith("Hinweis") ? "text-violet-700" : ""}`}>
+                          <span aria-hidden>{r.startsWith("Hinweis") ? "ℹ" : "•"}</span>
+                          {r}
+                        </li>
+                      ))}
+                      {s.warnings.map((w) => (
+                        <li key={w} className="flex gap-1.5 text-amber-800">
+                          <AlertTriangle className="mt-px size-3 shrink-0" /> {w}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <button
+                    onClick={() => assign(s, false, "SUGGESTION")}
+                    disabled={busy !== null}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    {busy === s.userId ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+                    Übernehmen
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       {!canEdit ? <ReadOnlyNote /> : null}
       {error ? <ErrorBox text={error} /> : null}
@@ -185,7 +266,7 @@ export function AssignDialog({ ctx, canEdit, publishedLabel, onClose, onDone }: 
               onClick={() => {
                 const c = confirm;
                 setConfirm(null);
-                void assign(c, true);
+                void assign(c, true, c.source);
               }}
               className="rounded-md bg-amber-600 px-3 py-1 text-sm font-medium text-white hover:bg-amber-700"
             >

@@ -3,8 +3,11 @@ import { db } from "@/lib/db";
 import { ApiError, handleApiError, readJson, requirePermission } from "@/lib/api";
 import { ensureDraft } from "@/lib/plan/draft";
 import { checkAssignments } from "@/lib/plan/rules-engine";
+import { slotLabel } from "@/lib/plan/slot-label";
 
-type Body = { demandSlotId?: string; userId?: string; acceptWarnings?: boolean };
+type Body = { demandSlotId?: string; userId?: string; acceptWarnings?: boolean; source?: "DIALOG" | "DRAG_DROP" | "SUGGESTION" };
+
+const SOURCES = ["DIALOG", "DRAG_DROP", "SUGGESTION"];
 
 /** Person einem Bedarf im Entwurf zuweisen (Regeln: BLOCK sperrt, WARN braucht Bestätigung) */
 export async function POST(req: Request) {
@@ -55,11 +58,13 @@ export async function POST(req: Request) {
           entityType: "Assignment",
           entityId: a.id,
           afterJson: {
+            slot: await slotLabel(tx, slot.id),
             demandSlotId: slot.id,
             userId: user.id,
             userName: user.name,
             planVersionId: draft.id,
             acknowledgedWarnings: check.warnings,
+            source: SOURCES.includes(body.source ?? "") ? body.source : "DIALOG",
           },
         },
       });

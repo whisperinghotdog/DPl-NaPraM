@@ -26,3 +26,12 @@ body {
 .tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Sprung aus dem Prüfbericht: Ziel-Slot kurz hervorheben */
+@keyframes slot-flash {
+  0%, 60% { box-shadow: 0 0 0 4px #f59e0b; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.plan-slot:target {
+  animation: slot-flash 3s ease-out 1;
+}

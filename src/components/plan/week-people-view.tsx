@@ -62,8 +62,9 @@ export function WeekPeopleView({ data, params, todayIso, publishedLabel, onOpenS
                       {gaps.map(({ rd, slot }) => (
                         <button
                           key={slot.id}
+                          id={`slot-${slot.id}`}
                           onClick={() => onOpenSlot(slotContext(rd, slot))}
-                          className={`w-full rounded border-2 border-dashed border-red-400 bg-white px-1.5 py-1 text-left text-[11px] hover:bg-red-100 ${
+                          className={`plan-slot w-full rounded border-2 border-dashed border-red-400 bg-white px-1.5 py-1 text-left text-[11px] hover:bg-red-100 ${
                             slot.change ? "outline outline-2 outline-offset-1 outline-amber-400" : ""
                           }`}
                         >
@@ -119,8 +120,9 @@ export function WeekPeopleView({ data, params, todayIso, publishedLabel, onOpenS
                               {list.map(({ rd, slot }) => (
                                 <button
                                   key={slot.id}
+                                  id={`slot-${slot.id}`}
                                   onClick={() => onOpenSlot(slotContext(rd, slot))}
-                                  className={`w-full rounded border border-l-4 border-slate-200 bg-white px-1.5 py-1 text-left text-[11px] hover:shadow-sm ${
+                                  className={`plan-slot w-full rounded border border-l-4 border-slate-200 bg-white px-1.5 py-1 text-left text-[11px] hover:shadow-sm ${
                                     GROUP_STYLE[slot.requiredGroup].border
                                   } ${params.gapsOnly ? "opacity-35 hover:opacity-100" : ""} ${
                                     slot.change ? "outline outline-2 outline-offset-1 outline-amber-400" : ""

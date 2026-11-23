@@ -196,6 +196,28 @@ export async function loadPlan(p: PlanParams) {
     };
   });
 
+  // Wochenauslastung je Person (Fokuswoche, alle Standorte, Entwurf sonst Veröffentlichung)
+  const focusWeek = weekVersions.get(toIsoDay(mondayOf(parseDay(p.date)))) ?? {};
+  const focusVersionId = focusWeek.draft?.id ?? focusWeek.published?.id;
+  const focusMonday = mondayOf(parseDay(p.date));
+  const loadRows = focusVersionId
+    ? await db.assignment.findMany({
+        where: { planVersionId: focusVersionId },
+        select: { userId: true, demandSlot: { select: { roomSchedule: { select: { date: true } } } } },
+      })
+    : [];
+  const loadMap = new Map<string, Set<string>>();
+  for (const r of loadRows) {
+    const set = loadMap.get(r.userId) ?? new Set<string>();
+    set.add(r.demandSlot.roomSchedule.date.toISOString());
+    loadMap.set(r.userId, set);
+  }
+  const programDays = await db.roomSchedule.findMany({
+    where: { date: { gte: focusMonday, lt: addDays(focusMonday, 7) } },
+    distinct: ["date"],
+    select: { date: true },
+  });
+
   const persons: PlanPerson[] = usersRaw
     .filter((u) => !groupFilter || groupFilter.includes(u.professionGroup))
     .map((u) => ({
@@ -204,12 +226,11 @@ export async function loadPlan(p: PlanParams) {
       role: ROLE_LABELS[u.role],
       group: u.professionGroup,
       qualifications: u.qualifications.map((q) => q.qualification.name),
+      load: loadMap.get(u.id)?.size ?? 0,
     }));
 
   const allSlots = roomDays.flatMap((rd) => rd.slots);
   const gapCount = allSlots.filter((s) => !s.assignee).length;
-
-  const focusWeek = weekVersions.get(toIsoDay(mondayOf(parseDay(p.date)))) ?? {};
 
   const editor: EditorContext = {
     canEdit: false, // wird in der Seite anhand der Demo-Rechte gesetzt
@@ -225,6 +246,7 @@ export async function loadPlan(p: PlanParams) {
     rooms: visibleRooms,
     roomDays,
     persons,
+    weekProgramDays: programDays.length,
     gapCount,
     slotCount: allSlots.length,
     focusVersions: {
