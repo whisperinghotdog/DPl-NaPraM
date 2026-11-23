@@ -38,6 +38,11 @@ const ACTION_LABELS: Record<string, string> = {
   HR_LOCKED: "HR-Tresor gesperrt",
   HR_SENSITIVE_VIEWED: "Sensible Personaldaten angezeigt",
   REPORT_EXPORTED: "Auswertung exportiert",
+  LOCATION_CREATED: "Standort angelegt",
+  ROOM_CREATED: "OP-Saal angelegt",
+  USER_CREATED: "Person angelegt",
+  IMPORT_CHECKED: "Excel-Import geprüft (Dry-Run)",
+  IMPORT_COMMITTED: "Excel-Import übernommen",
 };
 
 const KEY_LABELS: Record<string, string> = {
@@ -49,6 +54,12 @@ const KEY_LABELS: Record<string, string> = {
   employees: "Personen",
   confidentialReasons: "Vertrauliche Gründe",
   rows: "Zeilen",
+  fileName: "Datei",
+  neu: "Neu",
+  uebersprungen: "Übersprungen",
+  warnungen: "Warnungen",
+  fehler: "Fehler",
+  angelegt: "Angelegt",
   status: "Status",
   label: "Version",
   basedOn: "Basis",

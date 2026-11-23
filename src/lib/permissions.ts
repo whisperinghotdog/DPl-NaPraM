@@ -74,6 +74,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<RoleKey, Permission[]> = {
     "DIRECTIVE_MANAGE",
     "REPORT_VIEW",
     "LIVE_VIEW",
+    "SETUP_MANAGE",
     "STAFF_MANAGE",
     "AUDIT_VIEW",
   ],

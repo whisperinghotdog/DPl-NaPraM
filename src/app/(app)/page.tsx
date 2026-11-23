@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/demo-role";
 import { hasPermission } from "@/lib/permissions";
+import { canAccess } from "@/lib/access";
 import { ArrowRight } from "lucide-react";
 import { Badge, Card, EmptyHint, LoadingBlock, PageHeader, Stat } from "@/components/ui";
 import { getOverview } from "@/lib/queries";
@@ -26,6 +27,7 @@ async function OverviewContent() {
   if (!me) redirect("/login");
   // Ohne Planungsrecht keine Wochenübersicht (enthält Entwurfsstand) → persönlicher Bereich
   if (!hasPermission(me.permissions, "PLAN_VIEW")) redirect("/mein-bereich");
+  const link = (href: string) => (canAccess(me.permissions, href) ? href : null);
   const week = currentWorkWeek(new Date());
   const o = await getOverview(week);
   const open = o.openSlots.length;
@@ -43,20 +45,32 @@ async function OverviewContent() {
         Woche {formatDay(week[0], { day: "2-digit", month: "2-digit" })} – {formatDay(week[4], { day: "2-digit", month: "2-digit", year: "numeric" })}
       </p>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Standorte" value={o.locations} />
-        <Stat label="OP-Säle" value={o.rooms} />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5" data-testid="kpi-row">
+        <Stat label="Standorte / OP-Säle" value={`${o.locations} / ${o.rooms}`} hint="aktiv" href={link("/stammdaten")} linkLabel="Stammdaten" />
         <Stat
           label="Offene Lücken"
           value={open}
           tone={open > 0 ? "danger" : "success"}
           hint={`${o.slotsTotal} Bedarfe · ${coverage} % besetzt (Entwurf)`}
+          href={link("/dienstplan")}
+          linkLabel="Dienstplan"
+        />
+        <Stat label="Offene Anträge" value={o.pendingRequests} tone={o.pendingRequests ? "warn" : "success"} hint="Wünsche, Urlaub, Tausch" href={link("/disposition")} linkLabel="Anträge" />
+        <Stat
+          label="Offene Zeitkorrekturen"
+          value={o.pendingCorrections}
+          tone={o.pendingCorrections ? "warn" : "success"}
+          hint="Vier-Augen-Prüfung"
+          href={hasPermission(me.permissions, "TIME_CORRECTION_REVIEW") ? "/zeiterfassung?tab=pruefung" : link("/zeiterfassung")}
+          linkLabel="Prüfen"
         />
         <Stat
           label="Ungeklärte Regeln"
           value={o.unresolvedRules}
           tone={o.unresolvedRules > 0 ? "open" : "success"}
           hint="ohne festgelegten Grenzwert"
+          href={link("/systemgrenzen")}
+          linkLabel="Systemgrenzen"
         />
       </div>
 
@@ -98,16 +112,28 @@ async function OverviewContent() {
           </dl>
         </Card>
 
-        <Card title="Offene Vorgänge">
-          <ul className="space-y-2.5 text-sm">
-            <li className="flex justify-between">
-              <span className="text-slate-600">Mitarbeiter-Anträge</span>
-              <Badge tone={o.pendingRequests ? "warn" : "neutral"}>{o.pendingRequests} offen</Badge>
-            </li>
-            <li className="flex justify-between">
-              <span className="text-slate-600">Zeitkorrekturen</span>
-              <Badge tone={o.pendingCorrections ? "warn" : "neutral"}>{o.pendingCorrections} offen</Badge>
-            </li>
+        <Card title="Schnellzugriff">
+          {/* Nur Bereiche, die die aktive Rolle öffnen darf */}
+          <ul className="space-y-1.5 text-sm" data-testid="quick-links">
+            {[
+              { href: "/einrichtung", label: "Einrichtung & Excel-Import", hint: "Ersteinrichtung, Prüfbericht" },
+              { href: "/live-auswertung", label: "Live & Auswertung", hint: "Standorte heute, Stunden mit Herkunft" },
+              { href: "/stammdaten?tab=rechte", label: "Rechte & Rollen", hint: "Berechtigungs-Matrix", need: "STAFF_MANAGE" as const },
+              { href: "/zeiterfassung", label: "Zeiterfassung", hint: "Stempeluhr, Vier-Augen-Korrektur" },
+              { href: "/mein-bereich", label: "Mein Bereich (Mobile)", hint: "Sicht der Mitarbeitenden" },
+            ]
+              .filter((q) => canAccess(me.permissions, q.href.split("?")[0]) && (!q.need || hasPermission(me.permissions, q.need)))
+              .map((q) => (
+                <li key={q.href}>
+                  <Link href={q.href} className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-slate-50">
+                    <span>
+                      <span className="font-medium text-slate-800">{q.label}</span>
+                      <span className="block text-xs text-slate-500">{q.hint}</span>
+                    </span>
+                    <ArrowRight className="size-3.5 text-slate-400" aria-hidden />
+                  </Link>
+                </li>
+              ))}
           </ul>
         </Card>
 

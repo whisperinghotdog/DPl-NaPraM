@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
@@ -43,7 +44,7 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   );
 }
 
-export function Stat({ label, value, hint, tone = "neutral" }: { label: string; value: ReactNode; hint?: string; tone?: Tone }) {
+export function Stat({ label, value, hint, tone = "neutral", href, linkLabel }: { label: string; value: ReactNode; hint?: string; tone?: Tone; href?: string | null; linkLabel?: string }) {
   const accent: Record<Tone, string> = {
     neutral: "text-slate-900",
     brand: "text-brand-700",
@@ -52,11 +53,22 @@ export function Stat({ label, value, hint, tone = "neutral" }: { label: string; 
     danger: "text-red-700",
     open: "text-violet-700",
   };
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4">
+  const body = (
+    <>
       <div className="text-sm text-slate-500">{label}</div>
       <div className={`tabular mt-1 text-3xl font-semibold ${accent[tone]}`}>{value}</div>
       {hint ? <div className="mt-1 text-xs text-slate-500">{hint}</div> : null}
+      {href ? <div className="mt-2 text-xs font-medium text-brand-700 group-hover:underline">{linkLabel ?? "Öffnen"} →</div> : null}
+    </>
+  );
+  // Sprung-Link nur, wenn die aktive Rolle den Zielbereich öffnen darf (href wird sonst nicht übergeben)
+  return href ? (
+    <Link href={href} className="group block rounded-lg border border-slate-200 bg-white p-4 transition hover:border-brand-300 hover:shadow-sm" data-testid="kpi">
+      {body}
+    </Link>
+  ) : (
+    <div className="rounded-lg border border-slate-200 bg-white p-4" data-testid="kpi">
+      {body}
     </div>
   );
 }

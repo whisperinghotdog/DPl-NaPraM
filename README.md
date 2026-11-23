@@ -1,7 +1,22 @@
-# NaPraM Dienstplan – Sprint 1
+# NaPraM Dienstplan – MVP (Stand Sprint 7)
 
 Lokal laufende Dienstplan- und Zeiterfassungs-Webanwendung für eine ambulante OP-/Anästhesiepraxis.
 Stack: Next.js 16 (App Router, TypeScript, Tailwind 4) · Prisma 6 · SQLite · lucide-react.
+
+## Demo starten (Präsentation)
+
+```bash
+cd napram-dienstplan
+npm install                 # einmalig (Pakete + Prisma-Client)
+npm run db:reset            # frische Demo-Daten für die laufende Woche, Rohstempel bis „jetzt“
+npm run build && npm start  # http://localhost:3000
+```
+
+- `db:reset` **am Demo-Morgen** ausführen: Wochendaten, Stempel und „heute“ in der Live-Übersicht beziehen sich auf den Zeitpunkt des Seeds. Läuft der Server schon, danach neu starten.
+- Anmeldung: `k.albers@napram.local` (Pflegeleitung, alle Rechte) · Passwort `demo1234`. Personenwechsel ohne Passwort über die Auswahl oben rechts.
+- HR-Tresor: Zweitpasswort `hr-tresor-2026`.
+- Excel-Import: die Beispiel-Datei **während der Demo** herunterladen (Bedarfe werden auf Dienstag der Folgewoche datiert).
+- Vorschlag Ablauf: Übersicht → Dienstplan (Ansichten, Drag & Drop, Prüfung, Veröffentlichen) → Anträge & Anweisungen → Mein Bereich (Smartphone-Vorschau, als Lena) → Zeiterfassung (Stempeln, Korrektur, Vier-Augen) → Live & Auswertung (CSV) → Stammdaten (Rechte-Matrix, HR-Tresor) → Einrichtung (Excel-Import, Ersteinrichtung) → Systemgrenzen.
 
 ## Start
 
@@ -134,6 +149,41 @@ Hinweis: Prisma meldet Abbrüche durch SQLite-Trigger bei typisierten Abfragen a
 - Tab **Live-Übersicht** (`LIVE_VIEW`): heute je Standort → Saal: OP-Zeit, Besetzung laut veröffentlichter Version, Live-Status aus heutigen Rohstempeln (Im Dienst seit / In Pause seit / Noch nicht eingestempelt / Feierabend), Lücken rot, Zähler offene Anträge + ungelesene Dienstanweisungen (nach Stammstandort), „Jetzt aktualisieren“ mit Abfragezeit, optional alle 60 s.
 - Tab **Auswertungen** (`REPORT_VIEW`): aktuelle Woche/Monat, Standortfilter. Je Person + Gesamt: geplant (veröffentlicht), roh, effektiv (+ genehmigte Korrekturen), offene Korrekturen, unvollständige Tage, Besetzungsquote. Jede Zahl mit Herkunftsangabe („Quelle … (Stand …) · Nicht eingerechnet …“). Fehlende Grenzwerte: „Grenzwert ungeklärt – keine Bewertung/Kappung“.
 - **CSV-Export** `GET /api/reports/export` (Semikolon, UTF-8-BOM, Dezimalkomma, Spalten „Herkunft Plan/Ist“), AuditLog `REPORT_EXPORTED`.
+
+## Einrichtung & Excel-Import (Sprint 7) – `/einrichtung`
+
+Recht `SETUP_MANAGE` (Pflegeleitung, Disponent, Verwaltung). Es werden **nur neue** Datensätze angelegt; Vorhandenes wird nie geändert.
+
+**Excel-Import** (Bibliothek `exceljs` – das npm-Paket `xlsx` ist veraltet und hat offene Sicherheitsmeldungen)
+- Downloads: leere Vorlage und Beispiel-Datei mit Testfällen; Blätter `Standorte_Saele`, `Personal`, `Bedarfe` + `Hinweise` (gültige Kürzel), Auswahllisten für Rolle/Berufsgruppe.
+- **Schritt 1 – Prüfen (Dry-Run):** `POST /api/import/excel` mit `mode=check` parst und validiert gegen die DB und schreibt **nichts** (nur Protokolleintrag `IMPORT_CHECKED`). Prüfbericht: Kacheln Neu / Vorhanden / Warnungen / Fehler, je Blatt Zeile + Status + Begründung („Zeile 4: Ungültige Endzeit (Dienstende) '25:00' – Zeile wird nicht importiert“).
+- **Schritt 2 – Übernehmen:** `mode=commit` prüft dieselbe Datei erneut gegen den aktuellen Stand und legt die gültigen neuen Zeilen in **einer Transaktion** an (Bedarfe im Entwurf der Woche). AuditLog `IMPORT_COMMITTED` (Datei, Prüfsumme, Zähler) plus Einzel-Einträge je Anlage.
+- Regeln: Duplikate in der Datei → Warnung (übersprungen); in der DB vorhanden → übersprungen; ungültige Kürzel/E-Mail/Uhrzeit/Datum, Vergangenheit, unbekannter Saal → Fehler. Bedarfe brauchen zusätzlich `PLAN_EDIT`; Personen mit Rolle Pflegeleitung/Verwaltung zusätzlich `STAFF_MANAGE`. Vorhandene OP-Zeiten bleiben (Warnung). Neue Personen erhalten die Rechte ihrer Rollenvorlage und ein Initialpasswort (Demo: `demo1234`, sonst zufällig und einmalig angezeigt).
+
+**Ersteinrichtung** – 5-Schritte-Stepper mit echtem DB-Status (grün = erledigt, jederzeit erweiterbar): Standorte · Säle (jeder Standort ≥ 1 Saal) · Personen & Qualifikationen · Konten & Rechte (Verwaltungskonto vorhanden, Zweitpasswort-Status, Link zur Rechte-Matrix) · Vorlagen (Saal + Wochentag, OP-Zeit, Bedarfs-Slots). Neuanlagen sofort in Dienstplan-Filter, Vorlagen-Dialog, Stammdaten und Live-Übersicht; AuditLog `LOCATION_CREATED`, `ROOM_CREATED`, `USER_CREATED`, `TEMPLATE_CREATED`.
+
+**Übersicht & Systemgrenzen** – fünf KPI-Karten (Standorte/Säle, offene Lücken, offene Anträge, offene Zeitkorrekturen, ungeklärte Regeln) mit Sprung-Links nur zu erlaubten Bereichen, Schnellzugriff je Rolle. `/systemgrenzen` exakt nach finalem Stand: *Nicht enthalten* = Lohnabrechnung, E-Mail-Versand, Passwort-Reset/Zweitpasswort-Änderung, automatischer Kassen-Export; *Ungeklärt* = Ruhezeit, Höchstarbeitszeit, Pausenabzug, Rundung (veraltete Einträge entfernt der Seed).
+
+## Abdeckung der 20 Punkte
+
+| Punkt | Inhalt | Wo |
+|---|---|---|
+| 1–3 | OP-Zeit ≠ Dienstzeit, Bedarf ≠ Besetzung, Lücken bleiben sichtbar | Dienstplan (Sprint 2), Trigger |
+| 4 | Standorte, Säle, Mitarbeitende lesbar | Dienstplan-Filter, Stammdaten |
+| 5 | Vier Ansichten (Tag, Woche Säle, Woche Personen, Monat) | `/dienstplan` |
+| 6 | Drag & Drop, Vorlagen, Vorschläge mit Begründung | `/dienstplan` (Sprint 3) |
+| 7–8 | Plan-Prüfung OK / Warnung / Sperre / Ungeklärt | Prüf-Drawer, Regel-Engine |
+| 9–10 | Entwurf vs. nummerierte Veröffentlichung, Verlauf & Vergleich | Versionen-Drawer |
+| 11 | Eigenes Konto, Mein Bereich (Mobile) | `/login`, `/mein-bereich` |
+| 12 | Wünsche/Urlaub/Verfügbarkeit/Tausch ohne direkte Planänderung | Mein Bereich → Disposition |
+| 13 | Dienstanweisungen gezielt + Lesebestätigung | `/disposition`, Mein Bereich |
+| 14 | 1-Tap-Stempeluhr, unveränderliche Rohstempel | `/zeiterfassung` |
+| 15 | Korrektur mit Vier-Augen-Prinzip | `/zeiterfassung` (UI + API + Trigger) |
+| 16 | Granulare Rechte, Routenschutz, Rechte-Matrix | Stammdaten → Rechte & Rollen |
+| 17 | HR-Tresor mit Zweitpasswort, Abwesenheitsgründe geschützt | Stammdaten → Sensible Personaldaten |
+| 18 | Live-Übersicht & Auswertung mit Datenherkunft, CSV | `/live-auswertung` |
+| 19 | Excel-Import mit Prüfbericht, geführte Ersteinrichtung | `/einrichtung` |
+| 20 | Offene Entscheidungen & nicht enthaltene Funktionen | `/systemgrenzen` |
 
 ## Demo-Daten
 

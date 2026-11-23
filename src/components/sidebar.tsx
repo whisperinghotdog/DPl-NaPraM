@@ -99,7 +99,7 @@ export function Sidebar({ permissions }: { permissions: string[] }) {
           );
         })}
       </nav>
-      <div className="border-t border-slate-200 p-4 text-xs text-slate-400">Sprint 6 · lokaler MVP</div>
+      <div className="border-t border-slate-200 p-4 text-xs text-slate-400">MVP · Stand Sprint 7</div>
     </aside>
   );
 }

@@ -186,12 +186,13 @@ const RULES = [
 ] as const;
 
 const TRANSPARENCY = [
+  // ── Ungeklärt: fachliche Festlegung der Praxis fehlt – das System setzt keine Standardwerte ──
   {
     key: "OPEN_MIN_REST",
     category: "OPEN_DECISION",
-    title: "Grenzwert Mindestruhezeit",
+    title: "Ruhezeit zwischen zwei Diensten",
     description:
-      "Die Mindestruhezeit zwischen zwei Diensten ist nicht festgelegt. Das System setzt bewusst keinen Standardwert ein und prüft diese Regel erst, wenn ein Wert hinterlegt ist.",
+      "Die Mindestruhezeit ist nicht festgelegt. Das System setzt bewusst keinen Standardwert ein und prüft die Regel erst, wenn die Praxis einen Wert hinterlegt hat.",
     ruleKey: "MIN_REST_HOURS",
     owner: "Praxisleitung",
     sortOrder: 10,
@@ -199,41 +200,60 @@ const TRANSPARENCY = [
   {
     key: "OPEN_MAX_WORK",
     category: "OPEN_DECISION",
-    title: "Grenzwert Höchstarbeitszeit",
+    title: "Höchstarbeitszeit",
     description:
-      "Höchstarbeitszeit und Bezugszeitraum sind nicht festgelegt. Keine automatische Prüfung, bis die Praxis entschieden hat.",
+      "Höchstarbeitszeit und Bezugszeitraum sind nicht festgelegt. Keine Prüfung im Dienstplan, keine Bewertung in der Auswertung („Grenzwert ungeklärt – keine Bewertung/Kappung“).",
     ruleKey: "MAX_WORK_HOURS",
     owner: "Praxisleitung",
     sortOrder: 20,
   },
   {
-    key: "OPEN_TIME_ROUNDING",
+    key: "OPEN_BREAK_DEDUCTION",
     category: "OPEN_DECISION",
-    title: "Rundung und Pausenabzug in der Zeiterfassung",
+    title: "Pausenabzug",
     description:
-      "Ob Stempelzeiten gerundet und Pausen automatisch abgezogen werden, ist offen. Bis dahin werden nur Rohstempel gespeichert und angezeigt.",
+      "Ob und ab wann Pausen automatisch abgezogen werden, ist offen. Gerechnet wird nur mit gestempelten Pausen; Auswertungen ziehen nichts pauschal ab.",
     ruleKey: null,
     owner: "Praxisleitung / Verwaltung",
     sortOrder: 30,
   },
   {
+    key: "OPEN_TIME_ROUNDING",
+    category: "OPEN_DECISION",
+    title: "Rundung von Stempelzeiten",
+    description: "Ob Stempelzeiten gerundet werden, ist offen. Gespeichert und ausgewertet werden die unveränderten Rohstempel (minutengenau).",
+    ruleKey: null,
+    owner: "Praxisleitung / Verwaltung",
+    sortOrder: 40,
+  },
+  // ── Nicht enthalten: bewusst außerhalb des Leistungsumfangs ──
+  {
     key: "NOT_PAYROLL",
     category: "NOT_INCLUDED",
     title: "Lohnabrechnung",
-    description: "Das System berechnet keine Löhne, Zuschläge oder Abzüge. Es liefert höchstens Zeitdaten als Grundlage.",
+    description: "Keine Berechnung von Löhnen, Zuschlägen oder Abzügen. Die Auswertung liefert Zeitdaten mit Herkunftsangabe als CSV – die Abrechnung erfolgt außerhalb.",
     ruleKey: null,
     owner: null,
-    sortOrder: 40,
+    sortOrder: 50,
   },
   {
     key: "NOT_EMAIL",
     category: "NOT_INCLUDED",
     title: "E-Mail-Versand",
-    description:
-      "Es werden keine E-Mails oder Push-Nachrichten verschickt. Veröffentlichungen und Dienstanweisungen sind nur in der App sichtbar.",
+    description: "Es werden keine E-Mails oder Push-Nachrichten verschickt. Veröffentlichungen, Anträge und Dienstanweisungen sind nur in der App sichtbar.",
     ruleKey: null,
     owner: null,
-    sortOrder: 50,
+    sortOrder: 60,
+  },
+  {
+    key: "NOT_PASSWORD_RESET",
+    category: "NOT_INCLUDED",
+    title: "Passwort-Reset & Zweitpasswort-Änderung",
+    description:
+      "Kein „Passwort vergessen“, keine Selbständerung von Passwort oder HR-Zweitpasswort. Neue Personen aus Import/Ersteinrichtung erhalten ein Initialpasswort (Demo: demo1234); ein Zweitpasswort für den HR-Tresor lässt sich in der App nicht vergeben.",
+    ruleKey: null,
+    owner: null,
+    sortOrder: 70,
   },
   {
     key: "NOT_INSURANCE_EXPORT",
@@ -242,27 +262,37 @@ const TRANSPARENCY = [
     description: "Es gibt keinen automatischen Export an Kassen oder Abrechnungsstellen.",
     ruleKey: null,
     owner: null,
-    sortOrder: 60,
+    sortOrder: 80,
   },
+  // ── Bekannte Grenzen des MVP ──
   {
     key: "LIMIT_NO_LOGIN",
     category: "KNOWN_LIMITATION",
     title: "Demo-Anmeldung: Personenwechsel ohne Passwort",
     description:
-      "Es gibt eine echte Anmeldung mit E-Mail und Passwort. Für Präsentationen meldet der Wechsler in der Kopfzeile ohne Passwort als andere Person an – im Echtbetrieb mit DEMO_MODE=0 abschalten. Alle Demo-Konten nutzen dasselbe Passwort; Passwort-Änderung und Sperre nach Fehlversuchen fehlen noch.",
+      "Echte Anmeldung mit E-Mail und Passwort ist vorhanden. Für Präsentationen meldet der Wechsler in der Kopfzeile ohne Passwort als andere Person an – im Echtbetrieb mit DEMO_MODE=0 abschalten. Die normale Anmeldung hat (anders als der HR-Tresor) noch keine Sperre nach Fehlversuchen.",
     ruleKey: null,
     owner: null,
-    sortOrder: 70,
+    sortOrder: 90,
+  },
+  {
+    key: "LIMIT_IMPORT_CREATE_ONLY",
+    category: "KNOWN_LIMITATION",
+    title: "Import & Ersteinrichtung legen nur neu an",
+    description:
+      "Excel-Import und Ersteinrichtung erzeugen ausschließlich neue Standorte, Säle, Personen, Bedarfe und Vorlagen. Ändern, Deaktivieren oder Löschen vorhandener Stammdaten ist in der Oberfläche noch nicht möglich.",
+    ruleKey: null,
+    owner: null,
+    sortOrder: 100,
   },
   {
     key: "LIMIT_LOCAL_DB",
     category: "KNOWN_LIMITATION",
     title: "Lokale SQLite-Datenbank ohne Backup-Konzept",
-    description:
-      "Alle Daten liegen in einer lokalen Datei (prisma/dev.db). Backup, Mehrplatzbetrieb und Wiederherstellung sind noch nicht geregelt.",
+    description: "Alle Daten liegen in einer lokalen Datei (prisma/dev.db). Backup, Mehrplatzbetrieb und Wiederherstellung sind noch nicht geregelt.",
     ruleKey: null,
     owner: null,
-    sortOrder: 80,
+    sortOrder: 110,
   },
 ] as const;
 
@@ -405,6 +435,15 @@ async function seedMasterData() {
     }
     await prisma.auditLog.create({ data: { ...PERMISSION_MIGRATION, afterJson: { note: "Rollenvorlagen Sprint 6 angewendet (Seed)" } } });
   }
+  // Sprint 7 (einmalig, additiv): Pflegeleitung erhält „Einrichtung & Import“ – übrige Matrix-Einstellungen bleiben unangetastet
+  const s7 = { action: "PERMISSIONS_MIGRATION", entityType: "System", entityId: "sprint7-setup-for-lead" };
+  if (!(await prisma.auditLog.findFirst({ where: { action: s7.action, entityId: s7.entityId }, select: { id: true } }))) {
+    for (const u of await prisma.user.findMany({ where: { role: "PFLEGELEITUNG" }, select: { id: true, permissions: true } })) {
+      const perms = Array.isArray(u.permissions) ? (u.permissions as string[]) : [];
+      if (!perms.includes("SETUP_MANAGE")) await prisma.user.update({ where: { id: u.id }, data: { permissions: [...perms, "SETUP_MANAGE"] } });
+    }
+    await prisma.auditLog.create({ data: { ...s7, afterJson: { note: "SETUP_MANAGE für Pflegeleitung ergänzt (Seed)" } } });
+  }
 
   for (const r of RULES) {
     // update: {} – lokal festgelegte Grenzwerte niemals überschreiben
@@ -418,10 +457,12 @@ async function seedMasterData() {
   for (const t of TRANSPARENCY) {
     await prisma.systemTransparencyItem.upsert({
       where: { key: t.key },
-      update: { title: t.title, description: t.description, category: t.category, sortOrder: t.sortOrder },
+      update: { title: t.title, description: t.description, category: t.category, sortOrder: t.sortOrder, ruleKey: t.ruleKey, owner: t.owner },
       create: { ...t },
     });
   }
+  // Veraltete Einträge früherer Stände entfernen, damit /systemgrenzen exakt dem finalen Stand entspricht
+  await prisma.systemTransparencyItem.deleteMany({ where: { key: { notIn: TRANSPARENCY.map((t) => t.key) } } });
 
   // Wiederkehrende Vorlagen (Saal + Bedarf) – Grundlage für die Wochenplanung
   const templates: Record<string, string> = {};
