@@ -114,13 +114,34 @@ Rechte: Disponent hat zusätzlich `REQUEST_DECIDE` (Anträge entscheiden), aber 
 
 Hinweis: Prisma meldet Abbrüche durch SQLite-Trigger bei typisierten Abfragen als Fehler `P2003` (ohne Trigger-Text). Die API übersetzt das in eine verständliche Meldung; die Vier-Augen-Route antwortet dann mit 403.
 
+## Rechte, HR-Tresor, Live & Auswertung (Sprint 6)
+
+**Rechte & Routenschutz**
+- Eine Regelquelle `src/lib/access.ts` für Navigation, Seiten-Guards (`Guarded`) und Proxy. Ohne Recht: Menüpunkt fehlt; direkter Aufruf → echte **HTTP 403**-Hinweisseite (Proxy), bei Client-Navigation 403-Hinweis in der App; APIs antworten 401/403.
+- Rollenvorlagen (Sprint 6): Pflegekraft/Arzt nur `REQUEST_CREATE` + `TIME_CLOCK_SELF` (kein Dienstplan/Entwurf – ihr Plan steht in „Mein Bereich“). Verwaltung: Plan nur lesen, Zeitprüfung, Auswertungen, Rechte, Einrichtung. Neu: `STAFF_MANAGE`, `LIVE_VIEW`.
+- Schlüssel ↔ Vorgabe: `TIME_CORRECTION_REVIEW` = TIME_REVIEW, `HR_SENSITIVE_VIEW` = HR_SENSITIVE_READ, `DIRECTIVE_MANAGE` = DIRECTIVE_CREATE, `REPORT_VIEW` = REPORTS_VIEW (bestehende Schlüssel bewusst behalten).
+- **Berechtigungs-Matrix** `/stammdaten?tab=rechte` (Recht `STAFF_MANAGE`): Toggle je Person und Recht, Abweichung von der Rollenvorlage markiert, „Vorlage“ setzt zurück. Speichert sofort, wirkt beim nächsten Seitenaufruf der Person (Rechte werden je Anfrage aus der DB gelesen), AuditLog `PERMISSION_GRANTED/REVOKED/PERMISSIONS_RESET`.
+- **Schutzregel:** `STAFF_MANAGE` bleibt immer bei mindestens einer aktiven Person (gilt für Entzug und Reset, auch bei sich selbst).
+- Seed setzt Rechte nur beim Anlegen; einmalige Migration auf die Sprint-6-Vorlagen (Marker `PERMISSIONS_MIGRATION` im AuditLog). Danach überschreibt `db:seed` keine Rechte mehr.
+
+**HR-Tresor** `/stammdaten?tab=hr` (Recht `HR_SENSITIVE_VIEW`)
+- Standardmäßig gesperrt. Zweitpasswort (`hrSecondPasswordHash`, Demo: `hr-tresor-2026`) → HttpOnly-Cookie `napram-hr` (SameSite strict, 10 Min., an die Person gebunden, nicht als Sitzung verwendbar), Countdown, „Sofort wieder sperren“. Neue Anmeldung/Personenwechsel sperrt ebenfalls.
+- Daten (`SensitiveEmployeeData`, `StaffRequest.reasonSensitive`) nur über `GET /api/hr/sensitive` – prüft Recht **und** Cookie, sonst 403. Kein Server-Rendering sensibler Inhalte.
+- AuditLog: `HR_UNLOCK_SUCCESS`, `HR_UNLOCK_FAILED` (Grund + Versuchsnummer), `HR_LOCKED`, `HR_SENSITIVE_VIEWED` (nur Anzahl) – nie Passwort oder Inhalt. Nach 5 Fehlversuchen 10 Min. Sperre.
+- Doppelcheck: `reasonSensitive` ist per globalem Prisma-`omit` ausgeblendet; getestet: nicht in HTML/RSC von `/dienstplan`, `/disposition` und 8 Plan-/Dispo-APIs.
+
+**`/live-auswertung`** (alte Adresse `/live` leitet um)
+- Tab **Live-Übersicht** (`LIVE_VIEW`): heute je Standort → Saal: OP-Zeit, Besetzung laut veröffentlichter Version, Live-Status aus heutigen Rohstempeln (Im Dienst seit / In Pause seit / Noch nicht eingestempelt / Feierabend), Lücken rot, Zähler offene Anträge + ungelesene Dienstanweisungen (nach Stammstandort), „Jetzt aktualisieren“ mit Abfragezeit, optional alle 60 s.
+- Tab **Auswertungen** (`REPORT_VIEW`): aktuelle Woche/Monat, Standortfilter. Je Person + Gesamt: geplant (veröffentlicht), roh, effektiv (+ genehmigte Korrekturen), offene Korrekturen, unvollständige Tage, Besetzungsquote. Jede Zahl mit Herkunftsangabe („Quelle … (Stand …) · Nicht eingerechnet …“). Fehlende Grenzwerte: „Grenzwert ungeklärt – keine Bewertung/Kappung“.
+- **CSV-Export** `GET /api/reports/export` (Semikolon, UTF-8-BOM, Dezimalkomma, Spalten „Herkunft Plan/Ist“), AuditLog `REPORT_EXPORTED`.
+
 ## Demo-Daten
 
 - 2 Standorte, 4 OP-Säle, 8 fiktive Mitarbeitende, 4 Qualifikationen
 - Laufende Woche Mo–Fr: 32 Bedarfe, 24 besetzt (75 %), 8 offene Lücken
 - `v1.0` veröffentlicht + Entwurf mit einer Änderung (eine Zuweisung entfernt → Lücke)
 - 4 Regeln (1 sperrend, 1 warnend, 2 ungeklärt), 2 offene Anträge, 1 Dienstanweisung, Rohstempel bis „jetzt“, 1 offener Korrekturantrag
-- Demo-Passwort aller Konten: `demo1234` (HR-Zweitpasswort: `demo1234-hr`). Bestehende Datenbanken mit dem alten Demo-Passwort werden beim nächsten `npm run db:seed` umgestellt; selbst gesetzte Passwörter bleiben.
+- Demo-Passwort aller Konten: `demo1234` (HR-Zweitpasswort Pflegeleitung/Verwaltung: `hr-tresor-2026`; alte Demo-Zweitpasswörter werden beim Seed umgestellt). Bestehende Datenbanken mit dem alten Demo-Passwort werden beim nächsten `npm run db:seed` umgestellt; selbst gesetzte Passwörter bleiben.
 
 Der Seed erzeugt Wochendaten für die Woche, in der er ausgeführt wird. Für eine neue Woche einfach `npm run db:seed` erneut ausführen; für einen sauberen Neustart `npm run db:reset`.
 

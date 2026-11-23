@@ -18,6 +18,11 @@ const prisma = new PrismaClient();
 const DEMO_PASSWORD = "demo1234";
 /** Demo-Passwort aus Sprint 1–3 – wird beim Seed auf DEMO_PASSWORD umgestellt, selbst gesetzte Passwörter bleiben */
 const LEGACY_DEMO_PASSWORD = "napram-demo";
+/** Demo-Zweitpasswort für den HR-Tresor (Sprint 6). Frühere Demo-Zweitpasswörter werden darauf umgestellt. */
+const HR_DEMO_PASSWORD = "hr-tresor-2026";
+const LEGACY_HR_PASSWORDS = ["demo1234-hr", "napram-demo-hr"];
+/** Einmalige Rechte-Migration auf die Sprint-6-Rollenvorlagen (Marker im AuditLog) */
+const PERMISSION_MIGRATION = { action: "PERMISSIONS_MIGRATION", entityType: "System", entityId: "sprint6-role-defaults" };
 
 // ─────────────────────────── Stammdaten ───────────────────────────
 
@@ -338,9 +343,16 @@ async function seedMasterData() {
         where: { id: existing.id },
         data: {
           passwordHash: hashPassword(DEMO_PASSWORD),
-          hrSecondPasswordHash: u.hrSecondPassword ? hashPassword(`${DEMO_PASSWORD}-hr`) : null,
+          hrSecondPasswordHash: u.hrSecondPassword ? hashPassword(HR_DEMO_PASSWORD) : null,
         },
       });
+    }
+    // Altes Demo-Zweitpasswort → neues; selbst gesetzte Zweitpasswörter bleiben unangetastet
+    if (existing && u.hrSecondPassword) {
+      const cur = await prisma.user.findUnique({ where: { id: existing.id }, select: { hrSecondPasswordHash: true } });
+      if (!cur?.hrSecondPasswordHash || LEGACY_HR_PASSWORDS.some((pw) => verifyPassword(pw, cur.hrSecondPasswordHash!))) {
+        await prisma.user.update({ where: { id: existing.id }, data: { hrSecondPasswordHash: hashPassword(HR_DEMO_PASSWORD) } });
+      }
     }
     const rec = existing
       ? await prisma.user.update({
@@ -349,7 +361,7 @@ async function seedMasterData() {
             name: u.name,
             role: u.role,
             professionGroup: u.professionGroup,
-            permissions,
+            // Rechte NICHT überschreiben – sie werden seit Sprint 6 pro Person in der Rechte-Matrix gepflegt
             primaryLocationId: u.location ? locations[u.location] : null,
           },
           select: { id: true, name: true },
@@ -359,7 +371,7 @@ async function seedMasterData() {
             name: u.name,
             email: u.email,
             passwordHash: hashPassword(DEMO_PASSWORD),
-            hrSecondPasswordHash: u.hrSecondPassword ? hashPassword(`${DEMO_PASSWORD}-hr`) : null,
+            hrSecondPasswordHash: u.hrSecondPassword ? hashPassword(HR_DEMO_PASSWORD) : null,
             role: u.role,
             professionGroup: u.professionGroup,
             permissions,
@@ -380,6 +392,18 @@ async function seedMasterData() {
       update: {},
       create: { userId: rec.id, ...u.sensitive },
     });
+  }
+
+  // Einmalig: bestehende Personen auf die Sprint-6-Rollenvorlagen setzen (danach nie wieder überschreiben)
+  const migrated = await prisma.auditLog.findFirst({ where: { action: PERMISSION_MIGRATION.action, entityId: PERMISSION_MIGRATION.entityId }, select: { id: true } });
+  if (!migrated) {
+    for (const u of USERS) {
+      await prisma.user.update({
+        where: { email: u.email },
+        data: { permissions: [...new Set([...ROLE_DEFAULT_PERMISSIONS[u.role], ...(u.extraPermissions ?? [])])] },
+      });
+    }
+    await prisma.auditLog.create({ data: { ...PERMISSION_MIGRATION, afterJson: { note: "Rollenvorlagen Sprint 6 angewendet (Seed)" } } });
   }
 
   for (const r of RULES) {

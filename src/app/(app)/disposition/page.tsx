@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Guarded } from "@/components/access-guard";
 import { redirect } from "next/navigation";
 import { LoadingBlock, PageHeader } from "@/components/ui";
 import { DispositionBoard, type DispositionData } from "@/components/disposition/disposition-board";
@@ -13,7 +14,8 @@ import { addDays, formatTime, mondayOf } from "@/lib/time";
 
 export default function DispositionPage(props: PageProps<"/disposition">) {
   return (
-    <>
+    <Suspense fallback={<LoadingBlock rows={3} />}>
+      <Guarded path="/disposition">
       <PageHeader
         title="Anträge & Dienstanweisungen"
         description="Offene Anträge entscheiden und Dienstanweisungen verteilen. Vertrauliche Abwesenheitsgründe sind hier bewusst nicht sichtbar."
@@ -21,7 +23,8 @@ export default function DispositionPage(props: PageProps<"/disposition">) {
       <Suspense fallback={<LoadingBlock rows={3} />}>
         <Content searchParams={props.searchParams} />
       </Suspense>
-    </>
+      </Guarded>
+    </Suspense>
   );
 }
 
@@ -30,13 +33,6 @@ async function Content({ searchParams }: { searchParams: PageProps<"/disposition
   if (!me) redirect("/login?next=/disposition");
   const canDecide = hasPermission(me.permissions, "REQUEST_DECIDE");
   const canDirect = hasPermission(me.permissions, "DIRECTIVE_MANAGE");
-  if (!canDecide && !canDirect) {
-    return (
-      <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
-        Für diese Seite fehlen der angemeldeten Person die Rechte „Anträge entscheiden“ bzw. „Dienstanweisungen verwalten“.
-      </div>
-    );
-  }
 
   // Datenschutz: reasonSensitive wird NICHT selektiert (zusätzlich global per omit ausgeblendet)
   const reqSelect = {

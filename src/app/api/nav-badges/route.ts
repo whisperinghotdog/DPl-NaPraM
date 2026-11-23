@@ -8,7 +8,7 @@ import { directivesForUserWhere } from "@/lib/staff";
 export async function GET() {
   await connection();
   const me = await getCurrentUser();
-  if (!me) return NextResponse.json({ openRequests: 0, unreadDirectives: 0, canDispose: false });
+  if (!me) return NextResponse.json({ openRequests: 0, unreadDirectives: 0, permissions: [] });
   const [openRequests, unreadDirectives] = await Promise.all([
     hasPermission(me.permissions, "REQUEST_DECIDE") ? db.staffRequest.count({ where: { status: "PENDING", userId: { not: me.id } } }) : Promise.resolve(0),
     db.directive.count({
@@ -19,6 +19,6 @@ export async function GET() {
       },
     }),
   ]);
-  const canDispose = hasPermission(me.permissions, "REQUEST_DECIDE") || hasPermission(me.permissions, "DIRECTIVE_MANAGE");
-  return NextResponse.json({ openRequests, unreadDirectives, canDispose });
+  // Aktuelle Rechte aus der DB → Navigation passt sich ohne Neuanmeldung an
+  return NextResponse.json({ openRequests, unreadDirectives, permissions: me.permissions });
 }

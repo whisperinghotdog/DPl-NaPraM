@@ -31,6 +31,28 @@ export function createToken(userId: string, now = Date.now()): string {
   return `${payload}.${sign(payload)}`;
 }
 
+/** Token für einen eng begrenzten Zweck (z. B. HR-Tresor). Feld k trennt es strikt vom Sitzungs-Token. */
+function createScopedToken(userId: string, kind: string, ttlMs: number, now = Date.now()): string {
+  const payload = b64(JSON.stringify({ uid: userId, exp: now + ttlMs, k: kind }));
+  return `${payload}.${sign(payload)}`;
+}
+
+function verifyScopedToken(token: string | undefined, kind: string, now = Date.now()): { uid: string; exp: number } | null {
+  if (!token) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expected = Buffer.from(sign(payload));
+  const actual = Buffer.from(sig);
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+  try {
+    const { uid, exp, k } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { uid?: string; exp?: number; k?: string };
+    if (k !== kind || typeof uid !== "string" || typeof exp !== "number" || exp < now) return null;
+    return { uid, exp };
+  } catch {
+    return null;
+  }
+}
+
 export function verifyToken(token: string | undefined, now = Date.now()): string | null {
   if (!token) return null;
   const [payload, sig] = token.split(".");
@@ -39,8 +61,9 @@ export function verifyToken(token: string | undefined, now = Date.now()): string
   const actual = Buffer.from(sig);
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
   try {
-    const { uid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { uid?: string; exp?: number };
-    if (typeof uid !== "string" || typeof exp !== "number" || exp < now) return null;
+    const { uid, exp, k } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { uid?: string; exp?: number; k?: unknown };
+    // Zweck-Tokens (z. B. HR-Tresor) sind nie als Sitzung gültig
+    if (k !== undefined || typeof uid !== "string" || typeof exp !== "number" || exp < now) return null;
     return uid;
   } catch {
     return null;
@@ -49,6 +72,8 @@ export function verifyToken(token: string | undefined, now = Date.now()): string
 
 export async function startSession(userId: string) {
   const store = await cookies();
+  // Neue Sitzung → HR-Tresor immer wieder gesperrt
+  store.delete(HR_COOKIE);
   store.set(SESSION_COOKIE, createToken(userId), {
     httpOnly: true,
     sameSite: "lax",
@@ -61,6 +86,7 @@ export async function startSession(userId: string) {
 export async function endSession() {
   const store = await cookies();
   store.delete(SESSION_COOKIE);
+  store.delete(HR_COOKIE);
 }
 
 export async function sessionUserId(): Promise<string | null> {
@@ -73,4 +99,34 @@ export async function sessionUserId(): Promise<string | null> {
 /** Personenwechsel ohne Passwort – nur für Präsentationen. Mit DEMO_MODE=0 abgeschaltet. */
 export function demoSwitchEnabled(): boolean {
   return process.env.DEMO_MODE !== "0";
+}
+
+// ───────────── HR-Tresor: Step-up-Cookie (Zweitpasswort) ─────────────
+export const HR_COOKIE = "napram-hr";
+export const HR_UNLOCK_MINUTES = 10;
+
+export async function startHrUnlock(userId: string): Promise<number> {
+  const store = await cookies();
+  const now = Date.now();
+  store.set(HR_COOKIE, createScopedToken(userId, "hr", HR_UNLOCK_MINUTES * 60_000, now), {
+    httpOnly: true,
+    sameSite: "strict",
+    path: "/",
+    secure: process.env.SESSION_SECURE === "1",
+    maxAge: HR_UNLOCK_MINUTES * 60,
+  });
+  return now + HR_UNLOCK_MINUTES * 60_000;
+}
+
+export async function endHrUnlock() {
+  const store = await cookies();
+  store.delete(HR_COOKIE);
+}
+
+/** Gültige Entsperrung für genau diese Person? Liefert Ablaufzeit (ms) oder null. */
+export async function hrUnlockedUntil(userId: string): Promise<number | null> {
+  const store = await cookies();
+  await connection();
+  const t = verifyScopedToken(store.get(HR_COOKIE)?.value, "hr");
+  return t && t.uid === userId ? t.exp : null;
 }

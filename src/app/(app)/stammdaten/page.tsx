@@ -1,22 +1,98 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { Building2, DoorOpen, ShieldCheck } from "lucide-react";
+import { Forbidden, Guarded } from "@/components/access-guard";
+import { HrVault } from "@/components/staff/hr-vault";
+import { PermissionMatrix } from "@/components/staff/permission-matrix";
 import { Badge, Card, LoadingBlock, PageHeader } from "@/components/ui";
+import { demoSwitchEnabled, hrUnlockedUntil } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PROFESSION_LABELS, ROLE_LABELS } from "@/lib/permissions";
+import { getCurrentUser } from "@/lib/demo-role";
+import { hasPermission, parsePermissions, PROFESSION_LABELS, ROLE_LABELS } from "@/lib/permissions";
 
-export default function StammdatenPage() {
+export default function StammdatenPage(props: PageProps<"/stammdaten">) {
   return (
-    <>
-      <PageHeader
-        title="Stammdaten"
-        description="Standorte, Säle und Mitarbeitende mit Berufsgruppe und Qualifikationen. Sensible HR-Daten sind hier bewusst nicht enthalten."
-      />
-      <Suspense fallback={<LoadingBlock rows={3} />}>
-        <MasterData />
-      </Suspense>
-    </>
+    <Suspense fallback={<LoadingBlock rows={3} />}>
+      <Guarded path="/stammdaten">
+        <PageHeader
+          title="Stammdaten"
+          description="Standorte, Säle und Mitarbeitende. Rechteverwaltung und sensible Personaldaten nur mit dem jeweiligen Recht – Letztere zusätzlich hinter einem Zweitpasswort."
+        />
+        <Tabs searchParams={props.searchParams} />
+      </Guarded>
+    </Suspense>
   );
+}
+
+const TABS = [
+  { key: "personal", label: "Säle & Personal", need: null },
+  { key: "rechte", label: "Rechte & Rollen", need: "STAFF_MANAGE" },
+  { key: "hr", label: "Sensible Personaldaten", need: "HR_SENSITIVE_VIEW" },
+] as const;
+
+async function Tabs({ searchParams }: { searchParams: PageProps<"/stammdaten">["searchParams"] }) {
+  const [me, sp] = await Promise.all([getCurrentUser(), searchParams]);
+  if (!me) return null;
+  const requested = typeof sp.tab === "string" ? sp.tab : "personal";
+  const tab = TABS.find((t) => t.key === requested) ?? TABS[0];
+  const visible = TABS.filter((t) => !t.need || hasPermission(me.permissions, t.need));
+  const allowed = !tab.need || hasPermission(me.permissions, tab.need);
+
+  return (
+    <div className="space-y-5">
+      <nav className="flex gap-1 border-b border-slate-200" aria-label="Stammdaten-Bereiche">
+        {visible.map((t) => (
+          <Link
+            key={t.key}
+            href={t.key === "personal" ? "/stammdaten" : `/stammdaten?tab=${t.key}`}
+            aria-current={t.key === tab.key ? "page" : undefined}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${t.key === tab.key ? "border-brand-600 font-medium text-brand-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+      {!allowed ? (
+        <Forbidden area={tab.label} anyOf={[tab.need!]} who={`${me.name} (${me.roleLabel})`} />
+      ) : tab.key === "rechte" ? (
+        <RightsTab meId={me.id} />
+      ) : tab.key === "hr" ? (
+        <HrTab meId={me.id} />
+      ) : (
+        <MasterData />
+      )}
+    </div>
+  );
+}
+
+async function RightsTab({ meId }: { meId: string }) {
+  const users = await db.user.findMany({
+    orderBy: [{ isActive: "desc" }, { role: "asc" }, { name: "asc" }],
+    // Hash nur, um „Zweitpasswort hinterlegt?“ als Ja/Nein anzuzeigen – verlässt den Server nicht
+    select: { id: true, name: true, email: true, role: true, isActive: true, permissions: true, hrSecondPasswordHash: true },
+  });
+  return (
+    <PermissionMatrix
+      meId={meId}
+      users={users.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        roleLabel: ROLE_LABELS[u.role],
+        isActive: u.isActive,
+        permissions: parsePermissions(u.permissions),
+        hasSecondPassword: Boolean(u.hrSecondPasswordHash),
+      }))}
+    />
+  );
+}
+
+async function HrTab({ meId }: { meId: string }) {
+  const [until, u] = await Promise.all([hrUnlockedUntil(meId), db.user.findUnique({ where: { id: meId }, select: { hrSecondPasswordHash: true } })]);
+  // Keine sensiblen Daten im Server-Rendering – nur der Sperrstatus. Inhalte lädt der Tresor nach Entsperrung über die geschützte API.
+  return <HrVault initiallyUnlocked={until !== null} demoHint={demoSwitchEnabled()} hasSecondPassword={Boolean(u?.hrSecondPasswordHash)} />;
 }
 
 const GROUP_DOT = { PFLEGE: "bg-sky-500", ARZT: "bg-indigo-500", VERWALTUNG: "bg-slate-400" } as const;

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Guarded } from "@/components/access-guard";
 import { connection } from "next/server";
 import { Card, LoadingBlock, PageHeader } from "@/components/ui";
 import { PlannedFeatures } from "@/components/placeholder";
@@ -6,7 +7,8 @@ import { db } from "@/lib/db";
 
 export default function EinrichtungPage() {
   return (
-    <>
+    <Suspense fallback={<LoadingBlock rows={2} />}>
+      <Guarded path="/einrichtung">
       <PageHeader title="Einrichtung & Import" description="Stammdaten der Praxis: Standorte, Säle, Personal, Qualifikationen, Vorlagen und Regeln." />
       <div className="space-y-4">
         <Suspense fallback={<LoadingBlock rows={1} />}>
@@ -22,7 +24,8 @@ export default function EinrichtungPage() {
           ]}
         />
       </div>
-    </>
+      </Guarded>
+    </Suspense>
   );
 }
 

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/demo-role";
+import { hasPermission } from "@/lib/permissions";
 import { ArrowRight } from "lucide-react";
 import { Badge, Card, EmptyHint, LoadingBlock, PageHeader, Stat } from "@/components/ui";
 import { getOverview } from "@/lib/queries";
@@ -19,6 +22,10 @@ export default function OverviewPage() {
 
 async function OverviewContent() {
   await connection();
+  const me = await getCurrentUser();
+  if (!me) redirect("/login");
+  // Ohne Planungsrecht keine Wochenübersicht (enthält Entwurfsstand) → persönlicher Bereich
+  if (!hasPermission(me.permissions, "PLAN_VIEW")) redirect("/mein-bereich");
   const week = currentWorkWeek(new Date());
   const o = await getOverview(week);
   const open = o.openSlots.length;

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Guarded } from "@/components/access-guard";
 import { PageHeader, LoadingBlock } from "@/components/ui";
 import { PlanBoard } from "@/components/plan/plan-board";
 import { getDemoUser } from "@/lib/demo-role";
@@ -10,7 +11,8 @@ import { berlinToday, mondayOf } from "@/lib/time";
 
 export default function DienstplanPage(props: PageProps<"/dienstplan">) {
   return (
-    <>
+    <Suspense fallback={<LoadingBlock rows={5} />}>
+      <Guarded path="/dienstplan">
       <PageHeader
         title="Dienstplan"
         description="Saal-Programme (OP-Zeit) und Bedarfe mit eigener Dienstzeit. Änderungen wirken nur im Entwurf – Veröffentlichungen bleiben eingefroren."
@@ -18,7 +20,8 @@ export default function DienstplanPage(props: PageProps<"/dienstplan">) {
       <Suspense fallback={<LoadingBlock rows={5} />}>
         <PlanContent searchParams={props.searchParams} />
       </Suspense>
-    </>
+      </Guarded>
+    </Suspense>
   );
 }
 

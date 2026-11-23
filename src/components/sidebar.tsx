@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Activity, CalendarDays, Clock, Inbox, LayoutDashboard, Settings2, ShieldAlert, Smartphone, Users, type LucideIcon } from "lucide-react";
+import { canAccess } from "@/lib/access";
 import { NAV_ITEMS, type NavBadge, type NavIcon } from "@/lib/nav";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -20,7 +21,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
 
 export const BADGES_EVENT = "napram:badges";
 
-type Badges = { openRequests: number; unreadDirectives: number; canDispose: boolean };
+type Badges = { openRequests: number; unreadDirectives: number; permissions?: string[] };
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -47,8 +48,10 @@ function useBadges(pathname: string): Badges | null {
   return badges;
 }
 
-function visibleItems(badges: Badges | null) {
-  return NAV_ITEMS.filter((i) => !("onlyDisposition" in i && i.onlyDisposition) || badges?.canDispose);
+/** Rechte: zuerst vom Server gerendert, danach bei jedem Seitenwechsel aktualisiert (Rechteänderungen greifen sofort) */
+function visibleItems(initial: string[], badges: Badges | null) {
+  const perms = badges?.permissions ?? initial;
+  return NAV_ITEMS.filter((i) => canAccess(perms, i.href));
 }
 
 function BadgeDot({ n, tone }: { n: number; tone: NavBadge }) {
@@ -63,7 +66,7 @@ function BadgeDot({ n, tone }: { n: number; tone: NavBadge }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ permissions }: { permissions: string[] }) {
   const pathname = usePathname();
   const badges = useBadges(pathname);
   return (
@@ -76,7 +79,7 @@ export function Sidebar() {
         </div>
       </div>
       <nav className="flex-1 space-y-0.5 p-3" aria-label="Hauptnavigation">
-        {visibleItems(badges).map((item) => {
+        {visibleItems(permissions, badges).map((item) => {
           const Icon = ICONS[item.icon];
           const active = isActive(pathname, item.href);
           const badgeKey = "badge" in item ? item.badge : undefined;
@@ -96,18 +99,18 @@ export function Sidebar() {
           );
         })}
       </nav>
-      <div className="border-t border-slate-200 p-4 text-xs text-slate-400">Sprint 5 · lokaler MVP</div>
+      <div className="border-t border-slate-200 p-4 text-xs text-slate-400">Sprint 6 · lokaler MVP</div>
     </aside>
   );
 }
 
 /** Kompakte Navigation für schmale Bildschirme */
-export function MobileNav() {
+export function MobileNav({ permissions }: { permissions: string[] }) {
   const pathname = usePathname();
   const badges = useBadges(pathname);
   return (
     <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 md:hidden" aria-label="Hauptnavigation mobil">
-      {visibleItems(badges).map((item) => {
+      {visibleItems(permissions, badges).map((item) => {
         const active = isActive(pathname, item.href);
         const badgeKey = "badge" in item ? item.badge : undefined;
         const n = badgeKey && badges ? badges[badgeKey] : 0;

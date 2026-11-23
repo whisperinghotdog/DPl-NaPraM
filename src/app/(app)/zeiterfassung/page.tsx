@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Guarded } from "@/components/access-guard";
 import { redirect } from "next/navigation";
 import { LoadingBlock } from "@/components/ui";
 import { TimeBoard, type TimeBoardData } from "@/components/time/time-board";
@@ -13,7 +14,9 @@ import { emptyDay, loadTimeDays, type DayData } from "@/lib/time-tracking";
 export default function ZeiterfassungPage(props: PageProps<"/zeiterfassung">) {
   return (
     <Suspense fallback={<LoadingBlock rows={3} />}>
-      <Content searchParams={props.searchParams} />
+      <Guarded path="/zeiterfassung">
+        <Content searchParams={props.searchParams} />
+      </Guarded>
     </Suspense>
   );
 }
