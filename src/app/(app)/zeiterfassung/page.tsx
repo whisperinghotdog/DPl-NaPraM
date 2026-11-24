@@ -1,3 +1,4 @@
+import { FirstVisitHint } from "@/components/first-visit-hint";
 import { Suspense } from "react";
 import { Guarded } from "@/components/access-guard";
 import { redirect } from "next/navigation";
@@ -139,5 +140,15 @@ async function Content({ searchParams }: { searchParams: PageProps<"/zeiterfassu
     team,
   };
   const tab = sp.tab === "korrekturen" || sp.tab === "pruefung" || sp.tab === "team" ? sp.tab : "stempeln";
-  return <TimeBoard data={data} initialTab={tab} />;
+  return (
+    <>
+      <div className="mx-auto mb-4 w-full max-w-3xl">
+        <FirstVisitHint id="time-welcome" title="Stempeln in einem Tipp">
+          Es erscheint immer nur der passende Knopf (Kommen, Pause, Gehen). Stimmt ein Stempel nicht, beantragen Sie eine Korrektur – eine zweite Person
+          gibt sie frei. Ihr Originalstempel bleibt dabei immer erhalten.
+        </FirstVisitHint>
+      </div>
+      <TimeBoard data={data} initialTab={tab} />
+    </>
+  );
 }

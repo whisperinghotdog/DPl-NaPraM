@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Guarded } from "@/components/access-guard";
 import { PageHeader, LoadingBlock } from "@/components/ui";
 import { PlanBoard } from "@/components/plan/plan-board";
+import { FirstVisitHint } from "@/components/first-visit-hint";
 import { getDemoUser } from "@/lib/demo-role";
 import { hasPermission } from "@/lib/permissions";
 import { checkWeek, versionStatus } from "@/lib/plan/check";
@@ -15,8 +16,14 @@ export default function DienstplanPage(props: PageProps<"/dienstplan">) {
       <Guarded path="/dienstplan">
       <PageHeader
         title="Dienstplan"
-        description="Saal-Programme (OP-Zeit) und Bedarfe mit eigener Dienstzeit. Änderungen wirken nur im Entwurf – Veröffentlichungen bleiben eingefroren."
+        description="Wochenplan der OP-Säle: Lücken besetzen, prüfen, veröffentlichen. Änderungen sehen Mitarbeitende erst nach dem Veröffentlichen."
       />
+      <div className="mb-4">
+        <FirstVisitHint id="plan-welcome" title="So arbeiten Sie mit dem Dienstplan">
+          Oben sehen Sie den Ablauf in drei Schritten: <strong>① Bearbeiten</strong> (rote Lücken anklicken oder Personen darauf ziehen),{" "}
+          <strong>② Prüfen</strong> (Sperren beheben) und <strong>③ Veröffentlichen</strong>. „Legende“ erklärt Farben und Symbole.
+        </FirstVisitHint>
+      </div>
       <Suspense fallback={<LoadingBlock rows={5} />}>
         <PlanContent searchParams={props.searchParams} />
       </Suspense>

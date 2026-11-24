@@ -12,7 +12,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/directives/[id
       where: { id, ...directivesForUserWhere({ professionGroup: me.professionGroup, role: me.role, primaryLocationId: me.primaryLocationId }) },
       select: { id: true, title: true },
     });
-    if (!d) throw new ApiError(404, "Dienstanweisung nicht gefunden oder nicht an dich gerichtet");
+    if (!d) throw new ApiError(404, "Dienstanweisung nicht gefunden oder nicht an Sie gerichtet");
 
     const existing = await db.directiveReceipt.findUnique({ where: { directiveId_userId: { directiveId: d.id, userId: me.id } } });
     if (existing) return NextResponse.json({ readAt: existing.readAt.toISOString(), alreadyConfirmed: true });
