@@ -31,7 +31,8 @@ export async function proxy(request: NextRequest) {
   const isDocument = !request.headers.has("rsc") && !request.headers.has("next-router-prefetch") && request.method === "GET";
   if (!rule?.anyOf || path === "/" || !isDocument) return NextResponse.next();
   try {
-    const res = await fetch(new URL("/api/access", request.nextUrl.origin), { headers: { cookie: request.headers.get("cookie") ?? "" }, cache: "no-store" });
+    // INTERNAL_ORIGIN (z. B. im Container hinter einem Vorbau): Rechte-Abfrage direkt am eigenen Server statt über die öffentliche Adresse
+    const res = await fetch(new URL("/api/access", process.env.INTERNAL_ORIGIN || request.nextUrl.origin), { headers: { cookie: request.headers.get("cookie") ?? "" }, cache: "no-store" });
     const { permissions } = (await res.json()) as { permissions: string[] | null };
     if (permissions && !canAccess(permissions, path)) return forbiddenPage(rule);
   } catch {
