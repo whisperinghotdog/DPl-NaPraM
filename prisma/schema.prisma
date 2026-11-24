@@ -116,6 +116,9 @@ model Location {
   code      String          @unique
   name      String
   address   String?
+  // Position auf der Standortkarte in Prozent der Kartenfläche (0–100); null = automatisch platziert
+  mapX      Float?
+  mapY      Float?
   isActive  Boolean         @default(true)
   rooms     OperatingRoom[]
   users     User[]          @relation("UserPrimaryLocation")

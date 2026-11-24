@@ -27,8 +27,8 @@ const PERMISSION_MIGRATION = { action: "PERMISSIONS_MIGRATION", entityType: "Sys
 // ─────────────────────────── Stammdaten ───────────────────────────
 
 const LOCATIONS = [
-  { code: "ZENTRUM", name: "Standort Zentrum", address: "Demo-Adresse Zentrum" },
-  { code: "NORD", name: "Standort Nord", address: "Demo-Adresse Nord" },
+  { code: "ZENTRUM", name: "Standort Zentrum", address: "Demo-Adresse Zentrum", mapX: 29, mapY: 54 },
+  { code: "NORD", name: "Standort Nord", address: "Demo-Adresse Nord", mapX: 74, mapY: 27 },
 ] as const;
 
 const ROOMS = [
@@ -339,8 +339,12 @@ async function seedMasterData() {
     const rec = await prisma.location.upsert({
       where: { code: l.code },
       update: { name: l.name, address: l.address },
-      create: { code: l.code, name: l.name, address: l.address },
+      create: { code: l.code, name: l.name, address: l.address, mapX: l.mapX, mapY: l.mapY },
     });
+    // Kartenposition nur setzen, solange noch keine gewählt wurde (selbst verschobene Pins bleiben)
+    if (rec.mapX === null || rec.mapY === null) {
+      await prisma.location.update({ where: { id: rec.id }, data: { mapX: l.mapX, mapY: l.mapY } });
+    }
     locations[l.code] = rec.id;
   }
 

@@ -106,7 +106,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/disposition
     dateTo: toIsoDay(r.dateTo),
     note: r.note,
     requestedStatus: r.requestedStatus,
-    slot: r.demandSlotId ? await db.$transaction((tx) => slotLabel(tx, r.demandSlotId!)) : null,
+    slot: r.demandSlotId ? await db.$transaction((tx) => slotLabel(tx, r.demandSlotId!, "display")) : null,
     swapWith: r.swapWithUser?.name ?? null,
     createdAt: r.createdAt.toISOString(),
     decidedAt: r.decidedAt?.toISOString() ?? null,

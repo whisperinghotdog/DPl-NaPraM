@@ -1,4 +1,4 @@
-# NaPraM Dienstplan – MVP (Stand Sprint 7)
+# NaPraM Dienstplan – MVP (Stand Sprint 8)
 
 Lokal laufende Dienstplan- und Zeiterfassungs-Webanwendung für eine ambulante OP-/Anästhesiepraxis.
 Stack: Next.js 16 (App Router, TypeScript, Tailwind 4) · Prisma 6 · SQLite · lucide-react.
@@ -163,6 +163,24 @@ Recht `SETUP_MANAGE` (Pflegeleitung, Disponent, Verwaltung). Es werden **nur neu
 **Ersteinrichtung** – 5-Schritte-Stepper mit echtem DB-Status (grün = erledigt, jederzeit erweiterbar): Standorte · Säle (jeder Standort ≥ 1 Saal) · Personen & Qualifikationen · Konten & Rechte (Verwaltungskonto vorhanden, Zweitpasswort-Status, Link zur Rechte-Matrix) · Vorlagen (Saal + Wochentag, OP-Zeit, Bedarfs-Slots). Neuanlagen sofort in Dienstplan-Filter, Vorlagen-Dialog, Stammdaten und Live-Übersicht; AuditLog `LOCATION_CREATED`, `ROOM_CREATED`, `USER_CREATED`, `TEMPLATE_CREATED`.
 
 **Übersicht & Systemgrenzen** – fünf KPI-Karten (Standorte/Säle, offene Lücken, offene Anträge, offene Zeitkorrekturen, ungeklärte Regeln) mit Sprung-Links nur zu erlaubten Bereichen, Schnellzugriff je Rolle. `/systemgrenzen` exakt nach finalem Stand: *Nicht enthalten* = Lohnabrechnung, E-Mail-Versand, Passwort-Reset/Zweitpasswort-Änderung, automatischer Kassen-Export; *Ungeklärt* = Ruhezeit, Höchstarbeitszeit, Pausenabzug, Rundung (veraltete Einträge entfernt der Seed).
+
+## Bedienbarkeit & Standortkarte (Sprint 8)
+
+Ziel: Neue Nutzerinnen und Nutzer finden sich ohne Schulung zurecht.
+
+- **Navigation nach Aufgaben gruppiert** (Planung · Mein Arbeitstag · Standorte & Auswertung · Verwaltung), kurze Bezeichnungen, Kurzbeschreibung als Tooltip und in der Kopfzeile („Wo bin ich, wofür ist das?“).
+- **Hilfe auf jeder Seite** (`src/lib/help.ts`, `src/components/help-panel.tsx`): Knopf „Hilfe“ oben rechts, „Hilfe & Begriffe“ in der Navigation oder Taste `?`. Zeigt Zweck, Schritt-für-Schritt-Ablauf, Hinweise und ein durchsuchbares **Glossar A–Z** (Lücke, Bedarf, Entwurf, Rohstempel, Vier-Augen-Prinzip …).
+- **Einstiegshinweise** beim ersten Besuch (Übersicht, Dienstplan, Mein Bereich, Zeiterfassung); „Verstanden“ blendet sie je Browser aus.
+- **Übersicht → „Als Nächstes zu tun“**: priorisierte Aufgabenliste nur mit dem, was die Person darf (Lücken besetzen, Anträge entscheiden, Korrekturen prüfen, veröffentlichen, Anweisungen bestätigen, Regeln klären) – ein Klick führt direkt hin. Lücken-Karten springen in die Tagesansicht. Der doppelte „Schnellzugriff“ entfällt.
+- **Dienstplan als 3-Schritte-Ablauf** ① Bearbeiten → ② Prüfen → ③ Veröffentlichen mit Status je Schritt; Knopf „Als v1.x veröffentlichen“; einblendbare **Legende** für Farben und Symbole.
+- Einheitliche Anrede „Sie“, deutsche Datumsangaben bei Tauschanträgen, Wochentage in der Zeiterfassung ohne Umbruch, kompakte Kopfzeile auf dem Smartphone.
+
+**Standortkarte** `/standorte` (für alle Angemeldeten)
+- Interaktive **3D-Karte** (CSS-3D, ohne Zusatzpaket): ziehen = drehen & kippen, Zoom, Draufsicht/3D, Zurücksetzen. Aufrecht stehende Pins je Standort, rot bei offenen Lücken heute.
+- Kartengrafik `public/karte/standorte-karte.jpg` wurde mit **Higgsfield** (Modell GPT Image 2.6) als fiktive, nicht maßstabsgetreue Draufsicht erzeugt und liegt lokal – kein externer Abruf zur Laufzeit.
+- Detailkarte je Standort: Säle, Stammpersonal; mit `LIVE_VIEW` zusätzlich „Jetzt im Dienst“, „Lücken heute“ (laut veröffentlichtem Plan); Sprung zu Dienstplan (gefiltert) und Live-Übersicht.
+- **Pins setzen** (Recht `SETUP_MANAGE`): „Position auf der Karte festlegen“ → Klick in die Karte. `POST /api/setup/locations/position`, AuditLog `LOCATION_MAP_MOVED`. Standorte ohne Position werden automatisch platziert und als „Position offen“ markiert.
+- Schema (additiv): `Location.mapX`, `Location.mapY` (Prozent der Kartenfläche). Bestehende Datenbank: `npm run db:push && npm run db:guards && npm run db:seed` (Seed setzt Demo-Positionen nur, solange keine gesetzt ist).
 
 ## Abdeckung der 20 Punkte
 

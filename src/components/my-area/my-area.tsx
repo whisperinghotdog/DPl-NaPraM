@@ -225,7 +225,7 @@ function PlanTab({ data, onDone }: { data: MyAreaData; onDone: (t: string, tone?
     return (
       <Card>
         <p className="text-base text-slate-700">Für die nächsten Wochen ist noch kein Plan veröffentlicht.</p>
-        <p className="mt-1 text-sm text-slate-500">Entwürfe der Disposition sind für dich nicht sichtbar.</p>
+        <p className="mt-1 text-sm text-slate-500">Entwürfe der Disposition sind für Sie nicht sichtbar.</p>
       </Card>
     );
   }
@@ -233,7 +233,7 @@ function PlanTab({ data, onDone }: { data: MyAreaData; onDone: (t: string, tone?
     <div className="space-y-5">
       <div className="flex gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
         <Lock className="mt-0.5 size-4 shrink-0" />
-        <p>Du siehst nur den veröffentlichten, verbindlichen Plan. Änderungen im Entwurf erscheinen erst nach der nächsten Veröffentlichung.</p>
+        <p>Sie sehen nur den veröffentlichten, verbindlichen Plan. Änderungen im Entwurf erscheinen erst nach der nächsten Veröffentlichung.</p>
       </div>
       {data.weeks.map((w) => {
         const shifts = data.shifts.filter((s) => s.weekStart === w.weekStart);
@@ -257,7 +257,7 @@ function PlanTab({ data, onDone }: { data: MyAreaData; onDone: (t: string, tone?
                 </div>
               </div>
             ))}
-            {shifts.length === 0 ? <Card>In dieser Woche bist du nicht eingeteilt.</Card> : null}
+            {shifts.length === 0 ? <Card>In dieser Woche sind Sie nicht eingeteilt.</Card> : null}
             {shifts.map((s) => (
               <ShiftCard key={s.slotId} s={s} onDone={onDone} />
             ))}
@@ -322,7 +322,7 @@ function ShiftCard({ s, onDone }: { s: MyAreaData["shifts"][number]; onDone: (t:
             >
               <div>{n.body}</div>
               <div className="mt-1 text-xs opacity-70">
-                {n.kind === "RUECKFRAGE" ? "Deine Rückfrage" : `Hinweis von ${n.author}`} · {dt(n.createdAt)} {tm(n.createdAt)}
+                {n.kind === "RUECKFRAGE" ? "Ihre Rückfrage" : `Hinweis von ${n.author}`} · {dt(n.createdAt)} {tm(n.createdAt)}
               </div>
             </li>
           ))}
@@ -437,7 +437,7 @@ function RequestsTab({ data, onDone }: { data: MyAreaData; onDone: (t: string, t
 
           {type === "SWAP" ? (
             data.swapOptions.length === 0 ? (
-              <p className="text-sm text-slate-500">Du hast keine künftigen Dienste im veröffentlichten Plan.</p>
+              <p className="text-sm text-slate-500">Sie haben keine künftigen Dienste im veröffentlichten Plan.</p>
             ) : (
               <>
                 <div>
@@ -503,7 +503,7 @@ function RequestsTab({ data, onDone }: { data: MyAreaData; onDone: (t: string, t
 
           <div>
             <label htmlFor="req-note" className="mb-1 block text-sm font-medium text-slate-700">
-              {type === "WISH" ? "Dein Wunsch" : "Notiz für die Disposition (optional)"}
+              {type === "WISH" ? "Ihr Wunsch" : "Notiz für die Disposition (optional)"}
             </label>
             <input
               id="req-note"
@@ -593,7 +593,7 @@ function DirectivesTab({ data, onDone }: { data: MyAreaData; onDone: (t: string,
     onDone(`Quittiert am ${dt(b.readAt)} um ${tm(b.readAt)}`);
   }
   const sorted = [...data.directives].sort((a, b) => Number(Boolean(a.readAt)) - Number(Boolean(b.readAt)));
-  if (sorted.length === 0) return <Card>Keine Dienstanweisungen für dich.</Card>;
+  if (sorted.length === 0) return <Card>Keine Dienstanweisungen für Sie.</Card>;
   return (
     <div className="space-y-3">
       {sorted.map((d) => {

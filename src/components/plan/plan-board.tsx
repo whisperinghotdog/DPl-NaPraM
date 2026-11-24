@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CircleHelp,
   History,
+  Info,
   Loader2,
   Lock,
   PanelRightOpen,
@@ -86,6 +87,7 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
   const [sidebar, setSidebar] = useState(true);
   const [personNote, setPersonNote] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [legend, setLegend] = useState(false);
   const canEdit = data.editor.canEdit;
 
   useEffect(() => {
@@ -158,73 +160,103 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
   return (
     <div className="space-y-4">
       <div className="sticky top-0 z-30 -mx-4 space-y-3 border-b border-slate-200 bg-[#f6f7f9]/95 px-4 pb-3 pt-1 backdrop-blur md:-mx-8 md:px-8">
-        {/* ── Plan-Status: Entwurf vs. Veröffentlichung + Prüf-Leiste ── */}
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
-          <span className="text-xs font-semibold text-slate-500">{weekLabel}</span>
-          {status.hasDraft ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-              <Lock className="size-3.5" /> Aktueller Entwurf <span className="font-normal">(nicht für Mitarbeitende sichtbar)</span>
-            </span>
-          ) : (
-            <span className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">Kein offener Entwurf</span>
-          )}
-          {status.published ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-600" title={status.changes.text}>
-              Veröffentlicht:
-              <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200">{status.published.label}</span>
+        {/* ── Ablauf: ① Bearbeiten → ② Prüfen → ③ Veröffentlichen ── */}
+        <div className="flex flex-wrap items-stretch gap-x-1 gap-y-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm" data-testid="plan-workflow">
+          {/* ① Bearbeiten */}
+          <div className="flex min-w-[200px] flex-1 items-start gap-2.5 rounded-md px-2 py-1.5">
+            <StepNo n={1} state={status.hasDraft ? "active" : "idle"} />
+            <div className="min-w-0 text-xs">
+              <div className="font-semibold text-slate-800">
+                Bearbeiten <span className="font-normal text-slate-500">· {weekLabel}</span>
+              </div>
               {status.hasDraft ? (
-                <span className={status.changes.total ? "font-medium text-amber-800" : "text-slate-500"}>
-                  · {status.changes.total} unveröffentlichte Änderung{status.changes.total === 1 ? "" : "en"}
-                </span>
-              ) : null}
-            </span>
-          ) : (
-            <span className="text-xs text-slate-500">Noch nie veröffentlicht</span>
-          )}
+                <div className="mt-0.5 text-slate-600">
+                  <span className="inline-flex items-center gap-1 font-medium text-amber-800" title={status.changes.text}>
+                    <Lock className="size-3" /> Entwurf · {status.changes.total} Änderung{status.changes.total === 1 ? "" : "en"}
+                  </span>
+                  <span className="block text-slate-500">Nur für Planende sichtbar</span>
+                </div>
+              ) : (
+                <div className="mt-0.5 text-slate-500">{canEdit ? "Kein Entwurf – die erste Änderung legt ihn an." : "Kein offener Entwurf"}</div>
+              )}
+            </div>
+          </div>
+          <StepArrow />
 
+          {/* ② Prüfen */}
           <button
             onClick={() => setPanel("check")}
-            className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs hover:border-slate-300"
+            className="flex min-w-[260px] flex-1 items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-slate-50"
             aria-label="Prüfbericht öffnen"
+            title="Prüfbericht öffnen"
           >
-            <span className="px-1 font-semibold text-slate-500">Prüfung</span>
-            <span className={`inline-flex items-center gap-1 rounded px-1.5 py-1 font-semibold ${check.blocks.length ? "bg-red-600 text-white" : "bg-white text-slate-400"}`}>
-              <Ban className="size-3.5" /> {check.blocks.length} Sperre{check.blocks.length === 1 ? "" : "n"}
-            </span>
-            <span className={`inline-flex items-center gap-1 rounded px-1.5 py-1 font-semibold ${check.warnings.length ? "bg-amber-400 text-amber-950" : "bg-white text-slate-400"}`}>
-              <TriangleAlert className="size-3.5" /> {check.warnings.length} Warnung{check.warnings.length === 1 ? "" : "en"}
-            </span>
-            <span
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-1 ${check.unresolved.length ? "bg-violet-100 text-violet-800" : "bg-white text-slate-400"}`}
-              title="Ungeklärte Regeln werden nicht geprüft – keine Grenzwerte erfunden"
-            >
-              <CircleHelp className="size-3.5" />
-              <span className="font-semibold">{check.unresolved.length} ungeklärt</span>
-              {check.unresolved.length ? <span className="hidden xl:inline">: {check.unresolved.map((r) => r.name.split(" ")[0]).join(", ")} – keine Grenzwerte erfunden</span> : null}
-            </span>
-            {!check.blocks.length && !check.warnings.length ? (
-              <span className="inline-flex items-center gap-1 rounded px-1.5 py-1 font-semibold text-emerald-700">
-                <ShieldCheck className="size-3.5" /> OK
-              </span>
-            ) : null}
+            <StepNo n={2} state={check.blocks.length ? "error" : check.warnings.length ? "warn" : "done"} />
+            <div className="min-w-0 text-xs">
+              <div className="font-semibold text-slate-800">
+                Prüfen <span className="font-normal text-brand-700 underline-offset-2 hover:underline">· Bericht öffnen</span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-1">
+                <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold ${check.blocks.length ? "bg-red-600 text-white" : "bg-slate-100 text-slate-500"}`}>
+                  <Ban className="size-3" /> {check.blocks.length} Sperre{check.blocks.length === 1 ? "" : "n"}
+                </span>
+                <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold ${check.warnings.length ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-500"}`}>
+                  <TriangleAlert className="size-3" /> {check.warnings.length} Warnung{check.warnings.length === 1 ? "" : "en"}
+                </span>
+                {check.unresolved.length ? (
+                  <span
+                    className="inline-flex items-center gap-1 rounded bg-violet-100 px-1.5 py-0.5 text-violet-800"
+                    title={`Nicht geprüft, weil kein Grenzwert festgelegt ist: ${check.unresolved.map((r) => r.name).join(", ")}`}
+                  >
+                    <CircleHelp className="size-3" /> {check.unresolved.length} ungeklärt
+                  </span>
+                ) : null}
+                {!check.blocks.length && !check.warnings.length ? (
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                    <ShieldCheck className="size-3.5" /> OK
+                  </span>
+                ) : null}
+              </div>
+            </div>
           </button>
+          <StepArrow />
 
-          <button
-            onClick={() => setPanel("history")}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <History className="size-3.5" /> Versionen & Verlauf
-          </button>
-          {canPublish ? (
+          {/* ③ Veröffentlichen */}
+          <div className="flex min-w-[200px] flex-1 items-start gap-2.5 rounded-md px-2 py-1.5">
+            <StepNo n={3} state={!status.hasDraft || !status.changes.total ? "done" : publishBlockedReason ? "idle" : "active"} />
+            <div className="min-w-0 text-xs">
+              <div className="font-semibold text-slate-800">Veröffentlichen</div>
+              <div className="mt-0.5 text-slate-600">
+                {status.published ? (
+                  <>
+                    Mitarbeitende sehen{" "}
+                    <span className="rounded bg-emerald-50 px-1 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200">{status.published.label}</span>
+                  </>
+                ) : (
+                  "Noch nie veröffentlicht"
+                )}
+                {publishBlockedReason && status.hasDraft ? <span className="block text-red-700">{publishBlockedReason}</span> : null}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 px-1">
+            {canPublish ? (
+              <button
+                onClick={() => setPanel("publish")}
+                disabled={Boolean(publishBlockedReason)}
+                title={publishBlockedReason ?? `Als ${status.nextLabel} veröffentlichen`}
+                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                <Send className="size-4" /> {status.nextLabel ? `Als ${status.nextLabel} veröffentlichen` : "Veröffentlichen"}
+              </button>
+            ) : null}
             <button
-              onClick={() => setPanel("publish")}
-              disabled={Boolean(publishBlockedReason)}
-              title={publishBlockedReason ?? `Als ${status.nextLabel} veröffentlichen`}
-              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              onClick={() => setPanel("history")}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              <Send className="size-3.5" /> Plan veröffentlichen
+              <History className="size-3.5" /> Versionen
             </button>
-          ) : null}
+          </div>
         </div>
 
         {/* ── Ansicht & Zeitraum ── */}
@@ -326,6 +358,13 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
           </button>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setLegend((v) => !v)}
+              aria-expanded={legend}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <Info className="size-4" /> Legende
+            </button>
             {showSidebar && !sidebar ? (
               <button onClick={() => setSidebar(true)} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
                 <PanelRightOpen className="size-4" /> Personal
@@ -353,6 +392,29 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
             )}
           </div>
         </div>
+
+        {legend ? (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600" data-testid="plan-legend">
+            <span className="font-semibold text-slate-800">Legende</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="rounded bg-brand-700 px-1 text-[10px] font-bold text-white">OP</span> OP-Zeit des Saals
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-4 w-6 rounded border-l-4 border-l-brand-500 bg-white ring-1 ring-slate-200" /> Besetzter Dienst (Dienstzeit)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="rounded bg-red-600 px-1 text-[10px] font-bold text-white">LÜCKE</span>
+              <span className="h-4 w-6 rounded border-2 border-dashed border-red-400 bg-red-50" /> Niemand eingeteilt
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-4 w-6 rounded border-2 border-amber-400 bg-white" /> Geändert seit letzter Veröffentlichung
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-sky-500" /> Pflege <span className="ml-1 size-2 rounded-full bg-indigo-500" /> Arzt
+            </span>
+            <span className="text-slate-500">Lücke anklicken = Person wählen · Person aus der Seitenleiste auf eine Lücke ziehen = zuweisen</span>
+          </div>
+        ) : null}
       </div>
 
       {/* ── Ansicht + Personal-Seitenleiste ── */}
@@ -497,6 +559,25 @@ export function PlanBoard({ params, todayIso, data, actorName, check, status, ca
           {toast.text}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function StepNo({ n, state }: { n: number; state: "idle" | "active" | "done" | "warn" | "error" }) {
+  const cls = {
+    idle: "bg-slate-100 text-slate-500 ring-slate-200",
+    active: "bg-brand-600 text-white ring-brand-600",
+    done: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    warn: "bg-amber-100 text-amber-800 ring-amber-300",
+    error: "bg-red-600 text-white ring-red-600",
+  }[state];
+  return <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ring-1 ${cls}`}>{n}</span>;
+}
+
+function StepArrow() {
+  return (
+    <div className="hidden items-center text-slate-300 md:flex" aria-hidden>
+      <ChevronRight className="size-4" />
     </div>
   );
 }

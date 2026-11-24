@@ -441,7 +441,7 @@ function WeekOverview({ data }: { data: TimeBoardData }) {
                 aria-disabled={future}
                 className={`flex min-h-12 items-center gap-3 rounded-lg px-2 py-1.5 text-sm ${sel ? "bg-brand-50" : future ? "pointer-events-none opacity-40" : "hover:bg-slate-50"}`}
               >
-                <span className={`w-16 shrink-0 ${sel ? "font-semibold text-brand-700" : "text-slate-700"}`}>{formatIsoDay(d.day, { weekday: "short", day: "2-digit", month: "2-digit" })}</span>
+                <span className={`w-24 shrink-0 whitespace-nowrap ${sel ? "font-semibold text-brand-700" : "text-slate-700"}`}>{formatIsoDay(d.day, { weekday: "short", day: "2-digit", month: "2-digit" })}</span>
                 {has ? (
                   <>
                     <span className="tabular w-28 shrink-0 text-xs text-slate-500">

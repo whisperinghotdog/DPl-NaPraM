@@ -37,7 +37,7 @@ export function RoleSwitcher({ current, permissions, people, demo }: Props) {
                 const id = e.target.value;
                 startTransition(() => switchUser(id));
               }}
-              title="Demo: meldet ohne Passwort als gewählte Person an"
+              title="Demo: Ansicht als andere Person ausprobieren (ohne Passwort)"
               className="max-w-44 appearance-none rounded-md border border-slate-300 bg-white py-1.5 pl-3 pr-8 text-sm font-medium text-slate-800 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:opacity-60 sm:max-w-none"
             >
               {roles.map((r) => (
@@ -61,12 +61,13 @@ export function RoleSwitcher({ current, permissions, people, demo }: Props) {
         </span>
       )}
 
-      <details className="group relative">
+      <details className="group relative hidden sm:block">
         <summary
           className="flex cursor-pointer list-none items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"
           aria-label="Rechte der angemeldeten Person"
         >
           <KeyRound className="size-4 text-slate-400" aria-hidden />
+          <span className="hidden xl:inline">Meine Rechte</span>
           <span className="tabular rounded bg-slate-100 px-1.5 text-xs text-slate-600">
             {permissions.length}/{all.length}
           </span>

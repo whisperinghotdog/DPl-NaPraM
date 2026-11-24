@@ -1,3 +1,4 @@
+import { FirstVisitHint } from "@/components/first-visit-hint";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { LoadingBlock } from "@/components/ui";
@@ -194,5 +195,15 @@ async function Content({ searchParams }: { searchParams: PageProps<"/mein-bereic
     data.clock = { state: t.effectiveSummary.state, since: t.effectiveSummary.since, events: t.effectiveEvents.map((e) => ({ type: e.type, at: e.at })) };
   }
   const tab = typeof sp.tab === "string" ? sp.tab : "plan";
-  return <MyArea data={data} initialTab={tab === "antraege" || tab === "anweisungen" ? tab : "plan"} />;
+  return (
+    <>
+      <div className="mx-auto mb-4 w-full max-w-xl">
+        <FirstVisitHint id="myarea-welcome" title="Ihr persönlicher Bereich">
+          Hier sehen Sie Ihre verbindlichen Dienste, stellen Anträge (Urlaub, Tausch …) und bestätigen Dienstanweisungen. Stempeln geht über die Kachel
+          „Zeiterfassung“ mit einem Tipp.
+        </FirstVisitHint>
+      </div>
+      <MyArea data={data} initialTab={tab === "antraege" || tab === "anweisungen" ? tab : "plan"} />
+    </>
+  );
 }

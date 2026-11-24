@@ -5,6 +5,8 @@ import { demoSwitchEnabled } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/demo-role";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { RoleSwitcher } from "./role-switcher";
+import { HelpPanel } from "./help-panel";
+import { PageContext } from "./page-context";
 
 async function ActiveUser() {
   const user = await getCurrentUser();
@@ -32,13 +34,13 @@ async function ActiveUser() {
 export function Topbar() {
   return (
     <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 md:px-6">
-      <div className="min-w-0">
-        <div className="truncate text-sm font-semibold text-slate-900 md:hidden">NaPraM</div>
-        <div className="hidden text-sm text-slate-500 md:block">Ambulante OP- & Anästhesiepraxis</div>
+      <PageContext />
+      <div className="ml-auto flex items-center gap-2">
+        <HelpPanel />
+        <Suspense fallback={<div className="h-8 w-64 animate-pulse rounded-md bg-slate-100" />}>
+          <ActiveUser />
+        </Suspense>
       </div>
-      <Suspense fallback={<div className="h-8 w-64 animate-pulse rounded-md bg-slate-100" />}>
-        <ActiveUser />
-      </Suspense>
     </header>
   );
 }

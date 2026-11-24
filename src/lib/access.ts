@@ -15,6 +15,7 @@ export const ROUTE_RULES: readonly RouteRule[] = [
   { prefix: "/stammdaten", anyOf: ["PLAN_VIEW", "STAFF_MANAGE", "SETUP_MANAGE", "HR_SENSITIVE_VIEW"], area: "Stammdaten" },
   { prefix: "/einrichtung", anyOf: ["SETUP_MANAGE"], area: "Einrichtung & Import" },
   { prefix: "/mein-bereich", anyOf: null, area: "Mein Bereich" },
+  { prefix: "/standorte", anyOf: null, area: "Standortkarte" },
   { prefix: "/systemgrenzen", anyOf: null, area: "Systemgrenzen" },
 ];
 
