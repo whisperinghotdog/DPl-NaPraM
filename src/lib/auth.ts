@@ -70,6 +70,19 @@ export function verifyToken(token: string | undefined, now = Date.now()): string
   }
 }
 
+// ───────────── Lager-App (NapStock): Sitzungs-Token für die Schnittstelle ─────────────
+export const NAPSTOCK_SESSION_HOURS = 12;
+
+/** Zweck-Token "napstock": gilt nur an der Schnittstelle, nie als Dienstplan-Sitzung (Feld k). */
+export function createNapstockToken(userId: string, now = Date.now()): { token: string; expiresAt: number } {
+  const ttl = NAPSTOCK_SESSION_HOURS * 3600_000;
+  return { token: createScopedToken(userId, "napstock", ttl, now), expiresAt: now + ttl };
+}
+
+export function verifyNapstockToken(token: string | undefined, now = Date.now()): { uid: string; exp: number } | null {
+  return verifyScopedToken(token, "napstock", now);
+}
+
 export async function startSession(userId: string) {
   const store = await cookies();
   // Neue Sitzung → HR-Tresor immer wieder gesperrt

@@ -111,7 +111,7 @@ Hinweise:
   - Dienstanweisungen erstellen (Titel, Text, Priorität, Zielgruppe Alle/Berufsgruppe/Standort) mit Lesestatus „x von y gelesen“ und Liste, wer wann quittiert hat.
 - **Hinweise im Plan:** Im Besetzungsdialog des Dienstplans Verlauf aus Rückfragen und Hinweisen; Sprechblasen-Zähler am Slot; in „Woche (Personen)“ Hinweis an eine Person zum Wochenplan.
 
-Umgebungsvariablen (optional): `SESSION_SECRET` (≥ 32 Zeichen; sonst wird `.napram-session-secret` lokal erzeugt), `DEMO_MODE=0` schaltet Ausfüllhilfe und Personenwechsel ab, `SESSION_SECURE=1` setzt das Cookie nur über HTTPS.
+Umgebungsvariablen (optional; `NAPSTOCK_API_KEY` siehe Schnittstelle für die Lager-App): `SESSION_SECRET` (≥ 32 Zeichen; sonst wird `.napram-session-secret` lokal erzeugt), `DEMO_MODE=0` schaltet Ausfüllhilfe und Personenwechsel ab, `SESSION_SECURE=1` setzt das Cookie nur über HTTPS.
 
 Schema (additiv, Trigger bleiben erhalten – geprüft mit bestehender Sprint-3-Datenbank): neue Tabelle `PlanNote`; `StaffRequest.requestedStatus` und `StaffRequest.demandSlotId`; `Directive.priority`. Bestehende Datenbank: `npm run db:push && npm run db:guards && npm run db:seed`.
 
@@ -163,6 +163,27 @@ Recht `SETUP_MANAGE` (Pflegeleitung, Disponent, Verwaltung). Es werden **nur neu
 **Ersteinrichtung** – 5-Schritte-Stepper mit echtem DB-Status (grün = erledigt, jederzeit erweiterbar): Standorte · Säle (jeder Standort ≥ 1 Saal) · Personen & Qualifikationen · Konten & Rechte (Verwaltungskonto vorhanden, Zweitpasswort-Status, Link zur Rechte-Matrix) · Vorlagen (Saal + Wochentag, OP-Zeit, Bedarfs-Slots). Neuanlagen sofort in Dienstplan-Filter, Vorlagen-Dialog, Stammdaten und Live-Übersicht; AuditLog `LOCATION_CREATED`, `ROOM_CREATED`, `USER_CREATED`, `TEMPLATE_CREATED`.
 
 **Übersicht & Systemgrenzen** – fünf KPI-Karten (Standorte/Säle, offene Lücken, offene Anträge, offene Zeitkorrekturen, ungeklärte Regeln) mit Sprung-Links nur zu erlaubten Bereichen, Schnellzugriff je Rolle. `/systemgrenzen` exakt nach finalem Stand: *Nicht enthalten* = Lohnabrechnung, E-Mail-Versand, Passwort-Reset/Zweitpasswort-Änderung, automatischer Kassen-Export; *Ungeklärt* = Ruhezeit, Höchstarbeitszeit, Pausenabzug, Rundung (veraltete Einträge entfernt der Seed).
+
+## Schnittstelle für die Lager-App (NapStock) – `/api/integration/napstock/v1`
+
+Server-zu-Server-Schnittstelle, damit die Lager-App Mitarbeitende, Standorte, die Tageseinteilung und die Anmeldung aus dem Dienstplan übernimmt. Nur lesend; die Lager-App schreibt nichts in den Dienstplan.
+
+**Einschalten:** Umgebungsvariable `NAPSTOCK_API_KEY` (mindestens 32 Zeichen, z. B. `openssl rand -hex 32`) setzen und den Server neu starten. Ohne Schlüssel antworten alle Routen mit 503 – es gibt keinen Standardwert. Jede Anfrage trägt `Authorization: Bearer <Schlüssel>`; eine Dienstplan-Sitzung ersetzt ihn nicht.
+
+| Methode | Route | Zweck |
+|---|---|---|
+| GET | `/stammdaten` | Aktive Standorte (`id`, `code`, `name`) und aktive Mitarbeitende (`id`, `name`, `professionGroup`, `role`, `primaryLocationCode`) |
+| GET | `/einteilung?date=JJJJ-MM-TT` | Wer arbeitet an welchem Standort (Standard: heute, Europe/Berlin). Nur aus der zuletzt **veröffentlichten** Version; ohne Veröffentlichung `published: null` und leere Listen |
+| POST | `/anmeldung` | Body `{ "email", "password" }` → `{ token, expiresAt, user }`. Prüft gegen das Dienstplan-Konto, AuditLog `LOGIN` mit `method: "NAPSTOCK"` |
+| GET | `/sitzung` | Kopfzeile `X-NapStock-Session: <token>` → Person und Ablaufzeit; 401 bei abgelaufenem/verändertem Token oder deaktiviertem Konto |
+
+- **Datensparsam:** keine E-Mail-Adressen, Rechte, Passwort-Hashes oder HR-Daten in den Antworten.
+- **Token:** signiert wie die Sitzung, aber mit Zweck `napstock` und 12 h Laufzeit – als Dienstplan-Sitzung ungültig. Ein Wechsel von `SESSION_SECRET` macht alle Token ungültig.
+- **Anmelde-Bremse:** nach 5 Fehlversuchen je E-Mail 10 Minuten gesperrt (429, `retryAfterSeconds`). Zählt im Arbeitsspeicher je Server-Prozess, also nicht über Neustarts oder mehrere Instanzen hinweg.
+- **Kein CORS:** gedacht für den Aufruf vom Server der Lager-App. Der Schlüssel gehört nicht in Browser-Code.
+- **Zuordnung der Standorte:** Die Lager-App gleicht über `code` ab; dafür müssen die Standort-Kürzel in beiden Systemen gleich lauten.
+
+Prüfen (laufender Server mit Demo-Daten und gesetztem Schlüssel): `NAPSTOCK_API_KEY=<Schlüssel> npm run test:napstock` (optional `BASE_URL`). Die Anmelde-Bremse sperrt dabei das Demo-Konto `l.hofmann@napram.local` für 10 Minuten bzw. bis zum Neustart.
 
 ## Abdeckung der 20 Punkte
 
